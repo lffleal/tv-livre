@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.0.31
-
-- **Volta aos 60 Hz** — a box deixa de mudar a TV para 50 Hz; fica como estava antes da 1.0.29.
-
 ## 1.0.30
 
 - **Cores normais na Sport TV HD** — alguns canais trazem etiquetas de cor que a box levava à letra (relvado azulado, bancadas roxas). A app deixa de as passar ao descodificador, como fazem as outras apps de IPTV.
