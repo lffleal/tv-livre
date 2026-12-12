@@ -20,6 +20,8 @@ import kotlin.math.abs
  */
 object RefreshRate {
 
+    private const val SWITCH_ENABLED = false
+
     /** What was chosen, for the yellow diagnostics line. */
     @Volatile var lastInfo: String = ""
 
@@ -42,7 +44,10 @@ object RefreshRate {
             modeFor(videoRate) ?: modeFor(videoRate / 2)
         }
         lastInfo = "ecrã ${"%.0f".format(current.refreshRate)} Hz, vídeo ${known?.let { "%.2f".format(it) } ?: "?"} fps" +
-            (target?.let { " → ${"%.0f".format(it.refreshRate)} Hz" } ?: " (sem modo)")
+            (target?.let { " (50 Hz possível)" } ?: "")
+        // TV Livre: switching to 50 Hz didn't help on the Vodafone box, so the screen stays at the
+        // box's own rate (60 Hz). Only the diagnostics line above is kept.
+        if (!SWITCH_ENABLED) return
         if (target == null || target.modeId == current.modeId) return
         val attrs = window.attributes
         if (attrs.preferredDisplayModeId == target.modeId) return
