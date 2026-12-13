@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.33
+
+- **Quando um canal falha, a app pergunta ao fornecedor o que se passa com a conta** e diz em português: se está a ser usada noutro aparelho (ex.: "1 de 1 ligações"), se expirou, se foi bloqueada, ou se está tudo bem e o problema é do servidor.
+- O erro "credenciais" (401) passa a ser tentado de novo durante uns segundos, porque muitos servidores o dão enquanto a ligação do canal anterior ainda não fechou.
+
 ## 1.0.32
 
 - **Acabou o ecrã a piscar** — a box deixa de mudar a TV para 50 Hz e fica nos 60 Hz, como antes da 1.0.29.

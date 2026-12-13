@@ -881,6 +881,11 @@ fun PlayerScreen(
             }
 
             is PlayerController.State.Error -> {
+                // TV Livre: ask the provider what is going on with the account, in plain words.
+                var accountNote by remember(current) { mutableStateOf<String?>(null) }
+                LaunchedEffect(current) {
+                    accountNote = explainAccount(graph, currentId)
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -898,6 +903,10 @@ fun PlayerScreen(
                             color = Color.White.copy(alpha = 0.85f),
                             textAlign = TextAlign.Center,
                         )
+                        accountNote?.let { note ->
+                            Spacer(Modifier.height(12.dp))
+                            Text(note, color = Color(0xFFFFE082), textAlign = TextAlign.Center)
+                        }
                         Spacer(Modifier.height(24.dp))
                         Button(onClick = { controller.retry() }) { Text(stringResource(R.string.common_try_again)) }
                     }
@@ -1502,3 +1511,43 @@ private fun app.opentv.data.remote.XtreamApi.PanelProgramme.toProgramme(): Progr
     title = title,
     description = description,
 )
+
+/**
+ * TV Livre: when a channel fails, check the account with the provider and say in plain words
+ * whether it's in use on another device, expired, blocked — or fine, so the problem is the server.
+ */
+private suspend fun explainAccount(graph: app.opentv.core.ServiceLocator.Graph, channelId: Long?): String? {
+    if (channelId == null) return null
+    return runCatching {
+        val channel = graph.database.channels().byId(channelId) ?: return null
+        val source = graph.database.sources().byId(channel.sourceId) ?: return null
+        if (source.kind != app.opentv.data.model.SourceKind.XTREAM) return null
+        val info = try {
+            graph.xtreamApi.authenticate(source)
+        } catch (e: app.opentv.data.remote.XtreamApi.XtreamException) {
+            val msg = e.message.orEmpty()
+            return when {
+                msg.contains("rejected", true) -> "O fornecedor recusou o utilizador ou a palavra-passe."
+                msg.startsWith("This account is") ->
+                    "O fornecedor diz que a conta está \"${msg.removePrefix("This account is ").trimEnd('.')}\" (não ativa)."
+                else -> "O servidor do fornecedor não está a responder bem neste momento."
+            }
+        }
+        val expiry = info.expiryMillis
+        val active = info.activeConnections
+        val max = info.maxConnections
+        when {
+            expiry != null && expiry < System.currentTimeMillis() -> {
+                val date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "PT")).format(java.util.Date(expiry))
+                "A conta expirou em $date."
+            }
+            active != null && max != null && max > 0 && active >= max ->
+                "A conta está a ser usada noutro aparelho ($active de $max ligações). " +
+                    "Fecha a TV Livre ou a TVStar nos outros aparelhos e tenta de novo."
+            else -> "A conta está ativa" +
+                (if (active != null && max != null) " ($active de $max ligações em uso)" else "") +
+                ". O problema deve ser do servidor do fornecedor neste momento."
+        }
+    }.getOrElse { "Não foi possível falar com o servidor do fornecedor." }
+}
+

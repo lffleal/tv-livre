@@ -166,8 +166,10 @@ class PlayerController(
                 (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
 
             return when (statusCode) {
-                401, 404, 410 -> C_TIME_UNSET
-                403, 405, 429, 500, 502, 503, 504 -> backoffFor(info.errorCount)
+                404, 410 -> C_TIME_UNSET
+                // TV Livre: many panels answer 401 for a few seconds while the previous channel's
+                // connection is still counted (1 connection accounts), so 401 is retried too.
+                401, 403, 405, 429, 500, 502, 503, 504 -> backoffFor(info.errorCount)
                 null -> backoffFor(info.errorCount) // network blips
                 // TV Livre: panels answer "too many connections" with odd codes (458, 509, 512…)
                 // for a second or two after the previous channel's connection closed.
