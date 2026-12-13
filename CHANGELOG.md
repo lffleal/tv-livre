@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.32
+
+- **Acabou o ecrã a piscar** — a box deixa de mudar a TV para 50 Hz e fica nos 60 Hz, como antes da 1.0.29.
+
 ## 1.0.31
 
 - Versão de teste da atualização automática (sem alterações na app).
