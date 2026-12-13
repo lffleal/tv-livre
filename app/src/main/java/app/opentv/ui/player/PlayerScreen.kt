@@ -181,15 +181,14 @@ fun PlayerScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
-                    controller.player.pause()
                     // Close the connection, not just pause: the account allows one at a time.
                     // The channel is kept, so coming back re-tunes it.
-                    controller.player.stop()
+                    controller.pauseForBackground()
                     stoppedInBackground = true
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_START -> if (stoppedInBackground) {
                     stoppedInBackground = false
-                    controller.retry()
+                    controller.resumeFromBackground()
                 }
                 else -> Unit
             }

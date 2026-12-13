@@ -324,7 +324,13 @@ class PlayerController(
 
         switchJob = scope.launch {
             if (debounce) delay(switchDebounceMillis)
-            consecutiveFailures = 0
+            // TV Livre: while the app is in the background nothing may start a stream — not a
+            // delayed auto-restart, not the stall watchdog, not a debounced zap.
+            if (backgrounded) return@launch
+            // TV Livre: only a new channel resets the count. Automatic restarts keep counting, so
+            // a channel that keeps failing gives up after a few tries instead of hammering the
+            // provider forever (which can get a 1-connection account blocked).
+            if (!restart) consecutiveFailures = 0
             diagnostics?.onPlayRequested(request, restart)
             httpFactory.setDefaultRequestProperties(mapOf("User-Agent" to request.userAgent))
             _state.value = State.Buffering(request.title)
@@ -359,6 +365,27 @@ class PlayerController(
 
     fun retry() {
         current?.let { play(it, debounce = false) }
+    }
+
+    @Volatile private var backgrounded = false
+
+    /**
+     * TV Livre: the app went to the background (Home, another app, screen off). Close the stream
+     * and block every pending restart, so no sound keeps playing and the account's single
+     * connection is free. The channel is kept for [resumeFromBackground].
+     */
+    fun pauseForBackground() {
+        backgrounded = true
+        switchJob?.cancel()
+        stallJob?.cancel()
+        player.pause()
+        player.stop()
+        app.opentv.diagnostics.PlaybackBusy.set(this, false)
+    }
+
+    fun resumeFromBackground() {
+        backgrounded = false
+        retry()
     }
 
     /**

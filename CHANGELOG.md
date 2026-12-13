@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.35
+
+- **Ao sair da app, o canal pára mesmo** — antes, um "tentar de novo" automático que estivesse pendente podia voltar a ligar o canal em segundo plano (ouvia-se o som com a app minimizada) e ocupar a única ligação da conta.
+- **Tentativas automáticas com limite** — um canal que falha sempre desiste ao fim de 3 tentativas, em vez de insistir sem parar (o que pode levar o fornecedor a bloquear a conta).
+
 ## 1.0.34
 
 - **Corrigido o "servidor recusou as credenciais" e os canais a ficar a pensar na box da TV** — na lista de canais, a app estava a ver às escondidas o canal selecionado (uma pré-visualização sem imagem). Com conta de 1 ligação, o canal que abrias a seguir era recusado. Essa pré-visualização foi desligada.
