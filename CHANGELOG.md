@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.31
+
+- Versão de teste da atualização automática (sem alterações na app).
+
 ## 1.0.30
 
 - **Cores normais na Sport TV HD** — alguns canais trazem etiquetas de cor que a box levava à letra (relvado azulado, bancadas roxas). A app deixa de as passar ao descodificador, como fazem as outras apps de IPTV.
