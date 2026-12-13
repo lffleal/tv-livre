@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.34
+
+- **Corrigido o "servidor recusou as credenciais" e os canais a ficar a pensar na box da TV** — na lista de canais, a app estava a ver às escondidas o canal selecionado (uma pré-visualização sem imagem). Com conta de 1 ligação, o canal que abrias a seguir era recusado. Essa pré-visualização foi desligada.
+- A mensagem desse erro passa a estar em português e a explicar a causa provável.
+
 ## 1.0.33
 
 - **Quando um canal falha, a app pergunta ao fornecedor o que se passa com a conta** e diz em português: se está a ser usada noutro aparelho (ex.: "1 de 1 ligações"), se expirou, se foi bloqueada, ou se está tudo bem e o problema é do servidor.

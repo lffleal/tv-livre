@@ -127,7 +127,11 @@ fun HomeScreen(
     // as a list, tap to watch. No preview pane there — it has nowhere to go, and a preview is a
     // second stream a phone on mobile data should not be opening unasked.
     val compact = isCompactWidth()
-    val previewEnabled = previewSetting && !compact
+    // TV Livre: the logo grid has no preview pane, but the hidden preview player still streamed the
+    // highlighted channel in the background — a second connection on a 1-connection account, so the
+    // channel you then opened was refused ("credenciais", 401) or sat loading. Never preview.
+    @Suppress("UNUSED_VARIABLE") val unusedPreview = previewSetting && !compact
+    val previewEnabled = false
     val channelLayout by settings.channelLayout.collectAsState()
 
     val categories by viewModel.visibleCategoryGroups.collectAsState()

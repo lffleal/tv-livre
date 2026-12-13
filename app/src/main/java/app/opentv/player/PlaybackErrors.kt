@@ -61,10 +61,10 @@ object PlaybackErrors {
     }
 
     fun describeHttpStatus(code: Int): String = when (code) {
-        401 -> "The server rejected these credentials. Check the username and password."
-        403 -> "The server refused this stream (403). Often this means the account is already " +
-            "streaming on another device, or the provider is blocking this app's User-Agent — " +
-            "you can change it in the source's advanced settings."
+        // TV Livre: these panels answer 401/403 when the account's only connection is still busy
+        // (another device, or the previous channel not released yet) — not for a wrong password.
+        401, 403 -> "O servidor recusou a ligação ($code). Quase sempre é porque a conta já está a ser " +
+            "usada noutro aparelho, ou o canal anterior ainda não fechou. Espera uns segundos e tenta de novo."
         404 -> "That channel no longer exists on the server. Refresh the channel list."
         405 -> "The server rejected the request (405). The stream address looks wrong for this " +
             "provider — try switching the source between Xtream and playlist mode."
