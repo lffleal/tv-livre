@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.36
+
+- **Reprodutor atualizado** (ExoPlayer/Media3 1.5 → 1.9.4): correções na leitura de canais em direto.
+- **Som Dolby (AC3/E-AC3) e MP2 em qualquer box** — se a box não tiver descodificador para o som de um canal, a app usa o FFmpeg (só para o som; a imagem continua no descodificador da box).
+
 ## 1.0.35
 
 - **Ao sair da app, o canal pára mesmo** — antes, um "tentar de novo" automático que estivesse pendente podia voltar a ligar o canal em segundo plano (ouvia-se o som com a app minimizada) e ocupar a única ligação da conta.

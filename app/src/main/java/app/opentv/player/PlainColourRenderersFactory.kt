@@ -27,6 +27,9 @@ class PlainColourRenderersFactory(context: Context) : DefaultRenderersFactory(co
 
     init {
         setEnableDecoderFallback(true)
+        // The box's own decoders first; FFmpeg (software) only for sound the box can't decode,
+        // like Dolby AC3/E-AC3 or MP2 on some channels.
+        setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     }
 
     override fun buildVideoRenderers(
@@ -46,37 +49,21 @@ class PlainColourRenderersFactory(context: Context) : DefaultRenderersFactory(co
         )
         val index = (before until out.size).firstOrNull { out[it] is MediaCodecVideoRenderer } ?: return
         out[index] = PlainColourVideoRenderer(
-            context,
-            codecAdapterFactory,
-            mediaCodecSelector,
-            allowedVideoJoiningTimeMs,
-            enableDecoderFallback,
-            eventHandler,
-            eventListener,
-            DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+            MediaCodecVideoRenderer.Builder(context)
+                .setCodecAdapterFactory(codecAdapterFactory)
+                .setMediaCodecSelector(mediaCodecSelector)
+                .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                .setEnableDecoderFallback(enableDecoderFallback)
+                .setEventHandler(eventHandler)
+                .setEventListener(eventListener)
+                .setMaxDroppedFramesToNotify(DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY),
         )
     }
 }
 
 private class PlainColourVideoRenderer(
-    context: Context,
-    codecAdapterFactory: MediaCodecAdapter.Factory,
-    mediaCodecSelector: MediaCodecSelector,
-    allowedJoiningTimeMs: Long,
-    enableDecoderFallback: Boolean,
-    eventHandler: Handler?,
-    eventListener: VideoRendererEventListener?,
-    maxDroppedFramesToNotify: Int,
-) : MediaCodecVideoRenderer(
-    context,
-    codecAdapterFactory,
-    mediaCodecSelector,
-    allowedJoiningTimeMs,
-    enableDecoderFallback,
-    eventHandler,
-    eventListener,
-    maxDroppedFramesToNotify,
-) {
+    builder: MediaCodecVideoRenderer.Builder,
+) : MediaCodecVideoRenderer(builder) {
     override fun getMediaFormat(
         format: Format,
         codecMimeType: String,

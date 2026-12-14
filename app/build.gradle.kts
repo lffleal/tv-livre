@@ -14,8 +14,8 @@ android {
         applicationId = "pt.lffleal.tvlivre"
         minSdk = 23
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.0.35"
+        versionCode = 37
+        versionName = "1.0.36"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.ffmpeg)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
