@@ -15,21 +15,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.opentv.data.model.Category
 import app.opentv.data.model.Channel
-import app.opentv.data.model.Download
-import app.opentv.data.model.DownloadStatus
 import app.opentv.data.model.EpgChannelAlias
 import app.opentv.data.model.EpgFeed
-import app.opentv.data.model.Episode
 import app.opentv.data.model.LiveStreamFormat
-import app.opentv.data.model.Movie
-import app.opentv.data.model.PlaybackPosition
-import app.opentv.data.model.Profile
 import app.opentv.data.model.Programme
-import app.opentv.data.model.Recording
-import app.opentv.data.model.RecordingStatus
-import app.opentv.data.model.Reminder
-import app.opentv.data.model.Series
-import app.opentv.data.model.SeriesRule
 import app.opentv.data.model.Source
 import app.opentv.data.model.SourceKind
 import app.opentv.data.model.StreamKind
@@ -49,16 +38,6 @@ class Converters {
 
     @TypeConverter fun stringToStreamKind(value: String): StreamKind =
         runCatching { StreamKind.valueOf(value) }.getOrDefault(StreamKind.LIVE)
-
-    @TypeConverter fun recordingStatusToString(value: RecordingStatus): String = value.name
-
-    @TypeConverter fun stringToRecordingStatus(value: String): RecordingStatus =
-        runCatching { RecordingStatus.valueOf(value) }.getOrDefault(RecordingStatus.FAILED)
-
-    @TypeConverter fun downloadStatusToString(value: DownloadStatus): String = value.name
-
-    @TypeConverter fun stringToDownloadStatus(value: String): DownloadStatus =
-        runCatching { DownloadStatus.valueOf(value) }.getOrDefault(DownloadStatus.FAILED)
 }
 
 @Database(
@@ -66,20 +45,11 @@ class Converters {
         Source::class,
         Category::class,
         Channel::class,
-        Download::class,
         EpgFeed::class,
         EpgChannelAlias::class,
         Programme::class,
-        Movie::class,
-        Series::class,
-        Episode::class,
-        PlaybackPosition::class,
-        Profile::class,
-        Recording::class,
-        SeriesRule::class,
-        Reminder::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -90,15 +60,6 @@ abstract class OpenTvDatabase : RoomDatabase() {
     abstract fun epgFeeds(): EpgFeedDao
     abstract fun epgAliases(): EpgChannelAliasDao
     abstract fun programmes(): ProgrammeDao
-    abstract fun movies(): MovieDao
-    abstract fun series(): SeriesDao
-    abstract fun episodes(): EpisodeDao
-    abstract fun positions(): PlaybackPositionDao
-    abstract fun profiles(): ProfileDao
-    abstract fun recordings(): RecordingDao
-    abstract fun seriesRules(): SeriesRuleDao
-    abstract fun reminders(): ReminderDao
-    abstract fun downloads(): DownloadDao
 
     companion object {
         /**
@@ -323,6 +284,21 @@ abstract class OpenTvDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v13 → v14: TV Livre is live TV only. Drops the tables of the features that were taken
+         * out (films, series, recordings, reminders, downloads, profiles, watch positions). Sources,
+         * channels (with favourites), categories and the guide are untouched.
+         */
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "downloads", "movies", "series", "episodes", "playback_positions",
+                    "profiles", "recordings", "series_rules", "reminders",
+                ).forEach { db.execSQL("DROP TABLE IF EXISTS `$it`") }
+                db.execSQL("DELETE FROM `categories` WHERE `kind` != 'LIVE'")
+            }
+        }
+
         fun build(context: Context): OpenTvDatabase =
             Room.databaseBuilder(context, OpenTvDatabase::class.java, "opentv.db")
                 // WAL keeps guide writes from blocking guide reads, so a background EPG
@@ -331,7 +307,7 @@ abstract class OpenTvDatabase : RoomDatabase() {
                 .addMigrations(
                     MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
                     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
-                    MIGRATION_12_13,
+                    MIGRATION_12_13, MIGRATION_13_14,
                 )
                 /*
                  * Pre-1.0 policy: schema changes drop and rebuild the database. Everything

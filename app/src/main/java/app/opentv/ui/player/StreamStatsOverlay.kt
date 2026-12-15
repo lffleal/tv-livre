@@ -39,7 +39,6 @@ import app.opentv.diagnostics.DiagnosticsVerdict
 import app.opentv.diagnostics.HealthGrade
 import app.opentv.diagnostics.LiveStats
 import app.opentv.diagnostics.StreamHealthRecorder
-import app.opentv.diagnostics.StreamSuggestion
 import java.util.Locale
 
 internal fun gradeColor(grade: HealthGrade): Color = when (grade) {
@@ -162,63 +161,5 @@ private fun StatRow(label: String, value: String, warn: Boolean = false) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-/**
- * Offered when the stream on screen keeps stalling and another copy of the same channel is likely
- * to do better. Deliberately not focusable: it must never pull the d-pad away from whatever the
- * viewer was doing. OK accepts it (handled by the player's key handler), Back dismisses it, and it
- * leaves by itself after a few seconds.
- */
-@Composable
-fun StreamSuggestionCard(suggestion: StreamSuggestion, onAccept: () -> Unit, modifier: Modifier = Modifier) {
-    val copy = listOf(suggestion.channel.name, suggestion.sourceName).filter { it.isNotBlank() }.joinToString(" · ")
-    NoticeCard(
-        title = stringResource(R.string.diag_suggest_title),
-        body = if (copy.isBlank()) {
-            stringResource(R.string.diag_suggest_body_plain)
-        } else if (suggestion.measured) {
-            stringResource(R.string.diag_suggest_body_measured, copy, suggestion.score)
-        } else {
-            stringResource(R.string.diag_suggest_body, copy)
-        },
-        hint = stringResource(R.string.diag_suggest_hint),
-        modifier = modifier.pointerInput(Unit) { detectTapGestures { onAccept() } },
-    )
-}
-
-/** Confirms a switch the app made by itself, so a changed picture is never a mystery. */
-@Composable
-fun StreamSwitchedCard(copy: String, modifier: Modifier = Modifier, canUndo: Boolean = false, onUndo: () -> Unit = {}) {
-    NoticeCard(
-        title = stringResource(R.string.diag_switched_title),
-        body = if (copy.isBlank()) stringResource(R.string.diag_switched_body_plain) else stringResource(R.string.diag_switched_body, copy),
-        hint = if (canUndo) stringResource(R.string.diag_switched_undo) else null,
-        modifier = if (canUndo) modifier.pointerInput(Unit) { detectTapGestures { onUndo() } } else modifier,
-    )
-}
-
-@Composable
-private fun NoticeCard(title: String, body: String, hint: String?, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .widthIn(max = 520.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.86f))
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(body, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
-            if (hint != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(hint, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            }
-        }
     }
 }

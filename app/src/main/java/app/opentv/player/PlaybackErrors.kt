@@ -28,49 +28,44 @@ object PlaybackErrors {
             return describeHttpStatus(it.responseCode)
         }
         if (error.cause is UnknownHostException) {
-            return "Can't reach the server. Check this device is online and the address is right."
+            return "Não foi possível chegar ao servidor. Confirma que a Internet está ligada."
         }
         if (error.cause is SocketTimeoutException) {
-            return "The server stopped responding. It may be overloaded — try again in a moment."
+            return "O servidor deixou de responder."
         }
 
         return when (error.errorCode) {
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                "Lost connection to the server."
+                "Perdeu-se a ligação ao servidor."
 
             PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
-                "The server sent a web page instead of a stream. The link may have expired."
+                "O servidor enviou uma página em vez do canal. A conta pode ter expirado."
 
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-                "This stream is malformed and can't be played."
+                "A emissão deste canal chegou estragada."
 
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
-                "This device has no decoder for that format."
-
+            PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-                "This device can't decode that video format. A different quality may work."
+                "Este aparelho não consegue mostrar este canal. Experimenta outra qualidade."
 
             PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW ->
-                "Playback fell too far behind the live edge. Reloading."
+                "A emissão ficou atrasada."
 
-            else -> "Playback failed (${error.errorCodeName})."
+            else -> "O canal falhou (${error.errorCodeName})."
         }
     }
 
     fun describeHttpStatus(code: Int): String = when (code) {
         // TV Livre: these panels answer 401/403 when the account's only connection is still busy
         // (another device, or the previous channel not released yet) — not for a wrong password.
-        401, 403 -> "O servidor recusou a ligação ($code). Quase sempre é porque a conta já está a ser " +
-            "usada noutro aparelho, ou o canal anterior ainda não fechou. Espera uns segundos e tenta de novo."
-        404 -> "That channel no longer exists on the server. Refresh the channel list."
-        405 -> "The server rejected the request (405). The stream address looks wrong for this " +
-            "provider — try switching the source between Xtream and playlist mode."
-        429 -> "Too many requests. The provider is rate-limiting this device."
-        451 -> "Blocked for legal reasons in this region."
-        in 500..599 -> "The provider's server is having problems ($code)."
-        else -> "The server returned HTTP $code."
+        401, 403 -> "O servidor recusou a ligação ($code). Normalmente a conta está a ser usada " +
+            "noutro aparelho ou o canal anterior ainda não fechou."
+        404, 410 -> "Este canal já não existe no servidor. Atualiza a lista de canais."
+        429 -> "O fornecedor está a limitar os pedidos deste aparelho."
+        in 500..599 -> "O servidor do fornecedor está com problemas ($code)."
+        else -> "O servidor respondeu com o erro $code."
     }
 }

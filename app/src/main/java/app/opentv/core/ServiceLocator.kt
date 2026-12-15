@@ -7,16 +7,10 @@ package app.opentv.core
 
 import android.content.Context
 import app.opentv.data.db.OpenTvDatabase
-import app.opentv.data.remote.StalkerApi
-import app.opentv.data.remote.StremioClient
 import app.opentv.data.remote.XtreamApi
 import app.opentv.data.repo.CatalogRepository
-import app.opentv.data.repo.DownloadRepository
 import app.opentv.data.repo.EpgRepository
-import app.opentv.data.repo.RecordingRepository
-import app.opentv.data.repo.ReminderRepository
 import app.opentv.data.repo.SourceRepository
-import app.opentv.recording.RecordingEngine
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 
@@ -78,14 +72,8 @@ object ServiceLocator {
 
         val xtreamApi: XtreamApi by lazy { XtreamApi(httpClient) }
 
-        /** Stalker / Ministra portal client (MAC handshake + create_link). */
-        val stalkerApi: StalkerApi by lazy { StalkerApi(httpClient) }
-
-        /** Neutral Stremio add-on protocol client. Talks only to user-added manifest URLs. */
-        val stremioClient: StremioClient by lazy { StremioClient(httpClient) }
-
         val sourceRepository: SourceRepository by lazy {
-            SourceRepository(database.sources(), xtreamApi, stalkerApi)
+            SourceRepository(database.sources(), xtreamApi)
         }
 
         val catalogRepository: CatalogRepository by lazy {
@@ -93,12 +81,7 @@ object ServiceLocator {
                 sourceDao = database.sources(),
                 channelDao = database.channels(),
                 categoryDao = database.categories(),
-                movieDao = database.movies(),
-                seriesDao = database.series(),
-                episodeDao = database.episodes(),
-                positionDao = database.positions(),
                 api = xtreamApi,
-                stalkerApi = stalkerApi,
                 http = httpClient,
                 settings = settings,
             )
@@ -113,57 +96,6 @@ object ServiceLocator {
                 sourceDao = database.sources(),
                 api = xtreamApi,
                 http = httpClient,
-            )
-        }
-
-        val playbackPositions get() = database.positions()
-
-        val profiles get() = database.profiles()
-
-        val recordingRepository: RecordingRepository by lazy {
-            RecordingRepository(database.recordings(), database.seriesRules())
-        }
-
-        val reminderRepository: ReminderRepository by lazy {
-            ReminderRepository(database.reminders())
-        }
-
-        val downloadRepository: DownloadRepository by lazy {
-            DownloadRepository(database.downloads())
-        }
-
-        /** Playback diagnostics: what streams actually did on this device, and the tests around it. */
-        val diagnostics: app.opentv.diagnostics.DiagnosticsRepository by lazy {
-            app.opentv.diagnostics.DiagnosticsRepository(
-                context = appContext,
-                database = app.opentv.diagnostics.DiagnosticsDatabase.build(appContext),
-                channelDao = database.channels(),
-                sources = sourceRepository,
-                catalog = catalogRepository,
-                settings = settings,
-                httpClient = streamingHttpClient,
-            )
-        }
-
-        /** Tests copies of channels in the background so the app can open the one that plays best. */
-        val optimizer: app.opentv.diagnostics.StreamOptimizer by lazy {
-            app.opentv.diagnostics.StreamOptimizer(
-                context = appContext,
-                repo = diagnostics,
-                channelDao = database.channels(),
-                sources = sourceRepository,
-                settings = settings,
-                busy = kotlinx.coroutines.flow.combine(
-                    app.opentv.diagnostics.PlaybackBusy.active,
-                    recordingRepository.observeActive(),
-                ) { playing, recordings -> playing || recordings.isNotEmpty() },
-            )
-        }
-
-        val recordingEngine: RecordingEngine by lazy {
-            RecordingEngine(
-                appContext, recordingRepository, sourceRepository, settings,
-                database.channels(), epgRepository,
             )
         }
     }

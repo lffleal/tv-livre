@@ -59,25 +59,9 @@ fun AppSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { AppSettings.get(context) }
     val themeMode by settings.themeMode.collectAsState()
-    val channelLayout by settings.channelLayout.collectAsState()
-    val previewVideo by settings.guidePreviewVideo.collectAsState()
-    val previewSound by settings.guidePreviewSound.collectAsState()
     val captions by settings.subtitlesEnabled.collectAsState()
     val resumeLast by settings.resumeLastChannel.collectAsState()
     val language by settings.languageTag.collectAsState()
-    val liveEnabled by settings.liveEnabled.collectAsState()
-    val moviesEnabled by settings.moviesEnabled.collectAsState()
-    val seriesEnabled by settings.seriesEnabled.collectAsState()
-    val libraryEnabled by settings.libraryEnabled.collectAsState()
-
-    // A refresh next to each content toggle kicks a full catalogue re-sync (which now honours the
-    // toggles, so a type just switched on is fetched). Runs as background work so it isn't cut short
-    // if you leave this screen; a quick Toast confirms it started.
-    val refreshingMessage = stringResource(R.string.settings_content_refreshing)
-    val onRefreshContent: () -> Unit = {
-        SyncWorker.refreshNow(context)
-        Toast.makeText(context, refreshingMessage, Toast.LENGTH_SHORT).show()
-    }
 
     Column(
         Modifier
@@ -113,45 +97,6 @@ fun AppSettingsScreen(onBack: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
 
-        SettingsSection(stringResource(R.string.settings_section_content)) {
-            Text(
-                stringResource(R.string.settings_content_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            ContentToggleRow(
-                title = stringResource(R.string.nav_live_tv),
-                subtitle = stringResource(R.string.settings_content_live_subtitle),
-                checked = liveEnabled,
-                onToggle = settings::setLiveEnabled,
-                onRefresh = onRefreshContent,
-            )
-            ContentToggleRow(
-                title = stringResource(R.string.nav_movies),
-                subtitle = stringResource(R.string.settings_content_movies_subtitle),
-                checked = moviesEnabled,
-                onToggle = settings::setMoviesEnabled,
-                onRefresh = onRefreshContent,
-            )
-            ContentToggleRow(
-                title = stringResource(R.string.nav_shows),
-                subtitle = stringResource(R.string.settings_content_series_subtitle),
-                checked = seriesEnabled,
-                onToggle = settings::setSeriesEnabled,
-                onRefresh = onRefreshContent,
-            )
-            ContentToggleRow(
-                title = stringResource(R.string.nav_library),
-                subtitle = stringResource(R.string.xutos_content_library_subtitle),
-                checked = libraryEnabled,
-                onToggle = settings::setLibraryEnabled,
-                onRefresh = null,
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
         SettingsSection(stringResource(R.string.settings_section_language)) {
             ThemeOption(stringResource(R.string.settings_language_system), language.isBlank()) {
                 changeLanguage(context, settings, "")
@@ -165,36 +110,6 @@ fun AppSettingsScreen(onBack: () -> Unit) {
                 stringResource(R.string.settings_language_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        SettingsSection(stringResource(R.string.settings_section_guide)) {
-            Text(
-                stringResource(R.string.settings_channel_layout_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            ThemeOption(
-                stringResource(R.string.settings_channel_layout_grid),
-                channelLayout == AppSettings.ChannelLayout.GRID,
-            ) { settings.setChannelLayout(AppSettings.ChannelLayout.GRID) }
-            ThemeOption(
-                stringResource(R.string.settings_channel_layout_list),
-                channelLayout == AppSettings.ChannelLayout.LIST,
-            ) { settings.setChannelLayout(AppSettings.ChannelLayout.LIST) }
-            Spacer(Modifier.height(8.dp))
-            ToggleRow(
-                title = stringResource(R.string.settings_live_preview_title),
-                subtitle = stringResource(R.string.settings_live_preview_subtitle),
-                checked = previewVideo,
-                onToggle = settings::setGuidePreviewVideo,
-            )
-            ToggleRow(
-                title = stringResource(R.string.settings_preview_sound_title),
-                subtitle = stringResource(R.string.settings_preview_sound_subtitle),
-                checked = previewSound,
-                onToggle = settings::setGuidePreviewSound,
             )
         }
 
@@ -217,55 +132,7 @@ fun AppSettingsScreen(onBack: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
 
-        TmdbKeySection(settings)
-
-        Spacer(Modifier.height(16.dp))
-
         SleepTimerSection()
-    }
-}
-
-/**
- * Optional TMDB back-fill. The user pastes their own free key; it is stored on-device in
- * [AppSettings] and used to fill posters/backdrops/synopsis/cast a provider left blank. Empty by
- * default, so the feature is off until opted into.
- */
-@Composable
-private fun TmdbKeySection(settings: AppSettings) {
-    val context = LocalContext.current
-    val savedKey by settings.tmdbApiKey.collectAsState()
-    var field by remember(savedKey) { mutableStateOf(savedKey) }
-    val savedMessage = stringResource(R.string.settings_tmdb_saved)
-
-    SettingsSection(stringResource(R.string.settings_section_metadata)) {
-        Text(
-            stringResource(R.string.settings_tmdb_note),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = field,
-            onValueChange = { field = it.trim() },
-            singleLine = true,
-            label = { Text(stringResource(R.string.settings_tmdb_key_label)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = {
-                settings.setTmdbApiKey(field)
-                Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.settings_tmdb_save)) }
-            if (savedKey.isNotBlank()) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(R.string.settings_tmdb_active),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
     }
 }
 

@@ -9,29 +9,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- Offline downloads: a finite file transfer runs as a foreground worker (dataSync type). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- Scheduled recordings: an exact alarm starts a booked capture at broadcast time, and the
-         boot receiver re-arms future bookings after a power cycle. -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-
-    <!-- Lets OpenTV ask the user to be exempted from battery optimisation ("Doze"). Without the
-         exemption Android TV / Fire TV freeze the app during standby and kill an in-progress or
-         scheduled recording — this is what lets a capture keep running with the box asleep, the
-         same as a set-top box. The user still grants it through the system dialog. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-
-    <!-- An "auto-switch" reminder uses a full-screen intent so a TV box changes channel on its own
-         when the programme starts, the same mechanism an alarm clock uses. Degrades to a heads-up
-         notification where the OS declines it. -->
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!--
       Lets the app install the update APK it downloads itself. Sideloaded builds get no
@@ -70,7 +47,7 @@
           plain HTTP. Refusing them would make the app useless for most of its users. The
           trade-off is documented in docs/PRIVACY.md.
 
-          largeHeap is on because a big provider's catalogue (20k+ channels, plus VOD) is
+          largeHeap is on because a big provider's catalogue (20k+ channels) is
           parsed and re-indexed when it's added or switched — the transient peak can exceed a
           2 GB TV box's default heap and OOM mid-sync. The extra headroom keeps the switch alive
           while the streaming/paging work that would remove the peak entirely is done separately.
@@ -82,7 +59,6 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:supportsPictureInPicture="true"
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.OpenTV">
 
@@ -97,63 +73,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-
-            <!--
-              opentv://search?q=… opens Search with the text already typed, so a voice-search
-              bridge or assistant routine can hand a spoken query to OpenTV (see core/DeepLinks.kt).
-            -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="opentv" android:host="search" />
-            </intent-filter>
         </activity>
-
-
-        <service
-            android:name="androidx.media3.session.MediaSessionService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
-        <!--
-          Keeps a recording running when the user leaves the player or the screen sleeps.
-          Typed mediaPlayback (not dataSync) so long captures aren't cut off by Android 14's
-          six-hour daily dataSync cap — recording live TV is a media task.
-        -->
-        <service
-            android:name=".recording.RecordingService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
-        <!--
-          Offline VOD downloads run as a WorkManager foreground worker, which uses WorkManager's own
-          SystemForegroundService (merged in from the library). Typed dataSync — a finite file
-          transfer — so Android 14's ~6h/day dataSync cap is ample. This node only adds the
-          foreground-service type the worker needs on Android 14+.
-        -->
-        <service
-            android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
-
-        <!-- Starts a booked recording when its alarm fires; re-arms bookings after a reboot. -->
-        <receiver
-            android:name=".recording.RecordingAlarmReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Fires a programme reminder when its alarm goes off; re-arms reminders after a reboot. -->
-        <receiver
-            android:name=".reminders.ReminderAlarmReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <!-- Serves the downloaded update APK to the system installer via a content:// uri. -->
         <provider

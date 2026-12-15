@@ -113,22 +113,19 @@ import app.opentv.R
 import app.opentv.core.ServiceLocator
 import app.opentv.core.SleepTimer
 import app.opentv.core.findActivity
-import app.opentv.core.requestIgnoreBatteryOptimizations
 import app.opentv.data.model.Channel
 import app.opentv.data.model.Programme
 import app.opentv.data.model.shownName
 import app.opentv.diagnostics.StreamHealthRecorder
-import app.opentv.diagnostics.StreamSuggestion
 import app.opentv.player.PlaybackQueue
 import app.opentv.player.PlayerController
-import app.opentv.ui.RecordingBackgroundDialog
-import app.opentv.ui.RecordingBackgroundPrompt
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -149,7 +146,7 @@ import java.util.Locale
 fun PlayerScreen(
     channelId: Long?,
     onBack: () -> Unit,
-    onPlayCatchup: (mediaKey: String, url: String, title: String, ua: String) -> Unit = { _, _, _, _ -> },
+    onPlayCatchup: (url: String, title: String, ua: String) -> Unit = { _, _, _ -> },
 ) {
     // Full-screen video on a phone is watched sideways; rotation is handed back on the way out.
     app.opentv.ui.LandscapeOnPhones()
@@ -162,7 +159,7 @@ fun PlayerScreen(
     val subtitlesDefault by settings.subtitlesEnabled.collectAsState()
     // Watches what this player does and keeps the record the diagnostics are built from.
     val recorder = remember {
-        StreamHealthRecorder(context.applicationContext, scope, onSessionFinished = graph.diagnostics::record)
+        StreamHealthRecorder(context.applicationContext, scope, onSessionFinished = {})
     }
     val controller = remember {
         PlayerController(
@@ -198,11 +195,8 @@ fun PlayerScreen(
     }
     val liveStats by recorder.live.collectAsState()
     val statsOverlay by settings.statsOverlayEnabled.collectAsState()
-    val autoSwitch by settings.autoSwitchOnBuffering.collectAsState()
     val state by controller.state.collectAsState()
     val tracks by controller.tracks.collectAsState()
-    // What's recording right now, so the Record button can show as armed for this channel.
-    val activeRecordings by graph.recordingRepository.observeActive().collectAsState(initial = emptyList())
 
     // Hold the screen awake while the player is on screen. A view-level keepScreenOn flag isn't
     // reliable on every TV box, so we set the window flag on the Activity directly — that's what
@@ -226,15 +220,6 @@ fun PlayerScreen(
     // the buffering rescue) has moved to another copy of the channel, which has its own id and no
     // row of its own — channel up/down must still step from the row they were on.
     var queueId by remember { mutableStateOf<Long?>(null) }
-    // A better copy of the struggling channel, on offer until taken, dismissed or timed out.
-    var suggestion by remember { mutableStateOf<StreamSuggestion?>(null) }
-    // Set briefly after the app changed copy by itself, so the change is explained.
-    var switchedTo by remember { mutableStateOf<String?>(null) }
-    // The copy the app moved away from by itself, for as long as OK can still take the viewer back.
-    var switchedFrom by remember { mutableStateOf<Channel?>(null) }
-    // Each channel gets one offer per visit to the player: a suggestion that keeps coming back
-    // after being ignored is nagging, and an automatic switch that can repeat is a loop.
-    val offered = remember { HashSet<Long>() }
     // The channel we were on before this one — powers the "Last channel" recall in the list.
     var previousId by remember { mutableStateOf<Long?>(null) }
     // Digits typed on the remote accumulate here, then jump to that channel number after a beat.
@@ -316,27 +301,9 @@ fun PlayerScreen(
     var panel by remember { mutableStateOf(Panel.NONE) }
     var channelListVisible by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
-    // Offered once per session the first time the user records here while OpenTV isn't exempt from
-    // battery optimisation, so the capture survives the screen sleeping. Never blocks recording.
-    var showBackgroundPrompt by remember { mutableStateOf(false) }
 
-    // Picture-in-picture. While the player is on it is "eligible" to shrink to a floating window
-    // (pressing Home does it, handled in MainActivity); [inPip] drives hiding all the chrome.
-    val inPip by app.opentv.core.PipState.inPip.collectAsState()
-    val pipSupported = remember {
-        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-            context.packageManager.hasSystemFeature(
-                android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,
-            )
-    }
-    DisposableEffect(Unit) {
-        app.opentv.core.PipState.eligible = true
-        onDispose {
-            app.opentv.core.PipState.eligible = false
-            app.opentv.core.PipState.isPlaying = false
-        }
-    }
-    LaunchedEffect(paused) { app.opentv.core.PipState.isPlaying = !paused }
+    // TV Livre never shrinks to a floating window.
+    val inPip = false
     val barFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
@@ -378,15 +345,21 @@ fun PlayerScreen(
         bannerInteraction++
     }
 
-    fun tuneTo(channel: Channel, debounce: Boolean = false) {
+    // TV Livre: only the newest channel change may reach the player. Each change looks things up
+    // in the database first; without this, a slow lookup for a channel zapped past could finish
+    // after the one the viewer stopped on and tune to the wrong channel.
+    var tuneJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    suspend fun startTune(channel: Channel, debounce: Boolean) {
         currentId = channel.id
         app.opentv.ui.channels.LastWatched.channelId = channel.id
         paused = false
         settings.lastChannelId = channel.id
-        scope.launch {
+        run {
             val source = graph.sourceRepository.byId(channel.sourceId)
-            // Xtream/M3U carry a ready URL; a Stalker channel's URL is minted here from its cmd.
-            val url = graph.catalogRepository.resolvePlaybackUrl(channel, source)
+            val url = channel.streamUrl
+            // A newer channel change cancelled this one while it was looking things up.
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             controller.play(
                 PlayerController.Request(
                     url = url,
@@ -402,18 +375,22 @@ fun PlayerScreen(
         }
     }
 
+    fun tuneTo(channel: Channel, debounce: Boolean = false) {
+        tuneJob?.cancel()
+        tuneJob = scope.launch { startTune(channel, debounce) }
+    }
+
     fun playChannelId(id: Long, debounce: Boolean = false) {
         // Remember where we came from so "Last channel" can bounce straight back. Quality switches
         // go through tuneTo directly, so they never count as a channel change here.
         (queueId ?: currentId)?.let { if (it != id) previousId = it }
         queueId = id
-        scope.launch {
+        tuneJob?.cancel()
+        tuneJob = scope.launch {
             val channel = graph.catalogRepository.channel(id) ?: return@launch
-            // The copy that has been measured to play best, when optimising has anything to say.
-            val pick = graph.diagnostics.preferredCopy(channel)
-            val list = graph.catalogRepository.variants(pick)
-            variants = if (list.none { it.id == pick.id }) list + pick else list
-            tuneTo(pick, debounce)
+            val list = graph.catalogRepository.variants(channel)
+            variants = if (list.none { it.id == channel.id }) list + channel else list
+            startTune(channel, debounce)
         }
     }
 
@@ -429,40 +406,6 @@ fun PlayerScreen(
         // actually opened. Without this, fast zapping starts (and abandons) a stream per channel,
         // which is what makes surfing feel like wading on a cheap box.
         playChannelId(queue[next].id, debounce = true)
-    }
-
-    /** Moves to another copy of the channel that is on, keeping the viewer's place in the list. */
-    fun switchCopy(target: StreamSuggestion) {
-        suggestion = null
-        switchedFrom = null
-        // Said out loud whether the viewer or the app chose it, so a changed picture is no mystery.
-        switchedTo = listOf(target.channel.name, target.sourceName).filter { it.isNotBlank() }.joinToString(" · ")
-        // The quality picker only lists one copy per quality; make sure the one now playing is in it.
-        if (variants.none { it.id == target.channel.id }) variants = variants + target.channel
-        tuneTo(target.channel)
-    }
-
-    /** Undoes a switch the app made by itself: back to the copy the viewer was on. */
-    fun undoSwitch() {
-        val back = switchedFrom ?: return
-        switchedFrom = null
-        switchedTo = null
-        tuneTo(back)
-    }
-
-    fun toggleRecord() {
-        val active = activeRecordings.firstOrNull { it.channelId == currentId }
-        if (active != null) {
-            graph.recordingEngine.stop(active.id)
-        } else {
-            val channel = variants.firstOrNull { it.id == currentId } ?: return
-            scope.launch { graph.recordingEngine.startChannel(channel) }
-            if (RecordingBackgroundPrompt.shouldShow(context)) {
-                RecordingBackgroundPrompt.markShown()
-                showBackgroundPrompt = true
-            }
-        }
-        interaction++
     }
 
     fun toggleFavouriteHere() {
@@ -500,53 +443,12 @@ fun PlayerScreen(
     LaunchedEffect(channelId) {
         val id = channelId ?: return@LaunchedEffect
         val channel = graph.catalogRepository.channel(id) ?: return@LaunchedEffect
-        val pick = graph.diagnostics.preferredCopy(channel)
-        val list = graph.catalogRepository.variants(pick)
-        variants = if (list.none { it.id == pick.id }) list + pick else list
+        val list = graph.catalogRepository.variants(channel)
+        variants = if (list.none { it.id == channel.id }) list + channel else list
         queueId = id
         showBanner(id)
-        tuneTo(pick)
+        tuneTo(channel)
     }
-
-    // The buffering rescue. When the stream on screen keeps stalling, look for another copy of the
-    // same channel with a better record on this device and offer it — or take it, if the viewer
-    // has asked for that in settings.
-    val struggling = liveStats?.let { it.struggling && it.channelId == currentId } == true
-    LaunchedEffect(struggling, currentId) {
-        val id = currentId ?: return@LaunchedEffect
-        // Keyed on the place in the channel list, not the copy: after a switch the new copy must
-        // not earn a fresh offer, or two bad copies would bounce the viewer back and forth.
-        if (!struggling || paused || !offered.add(queueId ?: id)) return@LaunchedEffect
-        val channel = graph.catalogRepository.channel(id) ?: return@LaunchedEffect
-        val best = graph.diagnostics.bestAlternative(channel) ?: return@LaunchedEffect
-        if (currentId != id) return@LaunchedEffect
-        if (autoSwitch) {
-            // The copy being moved to has had its one chance too, so two bad copies cannot
-            // bounce the viewer back and forth.
-            offered.add(best.channel.id)
-            switchCopy(best)
-            switchedFrom = channel
-        } else {
-            suggestion = best
-            // Clear the bottom of the screen so OK means "switch" and nothing else.
-            if (panel == Panel.NONE && !channelListVisible) controlsVisible = false
-        }
-    }
-    LaunchedEffect(suggestion) {
-        if (suggestion == null) return@LaunchedEffect
-        delay(SUGGESTION_TIMEOUT_MILLIS)
-        suggestion = null
-    }
-    LaunchedEffect(switchedTo) {
-        if (switchedTo == null) return@LaunchedEffect
-        delay(SWITCHED_NOTICE_MILLIS)
-        switchedTo = null
-        switchedFrom = null
-    }
-    // An offer belongs to the channel it was made for.
-    LaunchedEffect(queueId, currentId) { suggestion = null }
-    // Going back only makes sense while still on the channel the switch happened on.
-    LaunchedEffect(queueId) { switchedFrom = null }
 
     // Sleep timer: when the armed deadline passes, stop and leave the player. Re-arming from
     // settings restarts this effect with the new deadline.
@@ -654,7 +556,6 @@ fun PlayerScreen(
             infoExpanded -> infoExpanded = false
             bannerVisible -> bannerVisible = false
             controlsVisible -> controlsVisible = false
-            suggestion != null -> suggestion = null
             else -> {
                 controller.stop()
                 onBack()
@@ -745,10 +646,6 @@ fun PlayerScreen(
                         interaction++
                         false
                     }
-                    // A better copy is on offer and nothing else is on screen: OK takes it.
-                    suggestion != null && isSelectKey(event.key) -> { suggestion?.let(::switchCopy); true }
-                    // The app has just changed copy by itself: OK goes back to the old one.
-                    switchedFrom != null && switchedTo != null && isSelectKey(event.key) -> { undoSwitch(); true }
                     // Immersive: left opens the channel list, right the quality picker.
                     event.key == Key.DirectionLeft -> { if (queue.isNotEmpty()) channelListVisible = true; true }
                     event.key == Key.DirectionRight -> {
@@ -844,28 +741,6 @@ fun PlayerScreen(
         }
         if (statsOverlay && stats != null && !inPip && !channelListVisible) {
             StreamStatsOverlay(stats, Modifier.align(Alignment.TopStart).padding(24.dp))
-        }
-
-        // The buffering rescue: an offer while the screen is otherwise clear, or a note that the
-        // switch was made.
-        val offer = suggestion
-        val switched = switchedTo
-        if (!inPip && !channelListVisible) {
-            when {
-                switched != null ->
-                    StreamSwitchedCard(
-                        switched,
-                        canUndo = switchedFrom != null,
-                        onUndo = ::undoSwitch,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                    )
-                offer != null && !controlsVisible ->
-                    StreamSuggestionCard(
-                        offer,
-                        onAccept = { switchCopy(offer) },
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp),
-                    )
-            }
         }
 
         when (val current = state) {
@@ -1055,14 +930,6 @@ fun PlayerScreen(
                     ) {
                         settings.setStatsOverlayEnabled(!statsOverlay); interaction++
                     }
-                    // TV Livre: no Record button — recording is not part of this app.
-                    if (pipSupported) {
-                        Spacer(Modifier.width(10.dp))
-                        BarChip(Icons.Filled.PictureInPictureAlt, stringResource(R.string.player_pop_out), false) {
-                            (context.findActivity() as? app.opentv.MainActivity)?.enterPipNow()
-                            interaction++
-                        }
-                    }
                 }
             }
         }
@@ -1110,7 +977,7 @@ fun PlayerScreen(
                     catchupVisible = false
                     // Free the connection for the replay; the live channel resumes on return.
                     controller.player.stop()
-                    onPlayCatchup("catchup:${archiveChannel.id}:$title", url, title, ua)
+                    onPlayCatchup(url, title, ua)
                 },
                 onClose = { catchupVisible = false },
                 modifier = Modifier.align(Alignment.CenterEnd),
@@ -1206,16 +1073,6 @@ fun PlayerScreen(
                 }
             }
         }
-    }
-
-    if (showBackgroundPrompt) {
-        RecordingBackgroundDialog(
-            onAllow = {
-                showBackgroundPrompt = false
-                context.requestIgnoreBatteryOptimizations()
-            },
-            onDismiss = { showBackgroundPrompt = false },
-        )
     }
 }
 

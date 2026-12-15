@@ -412,7 +412,7 @@ class StreamHealthRecorder(
         val s = session ?: return
         if (wasCanceled) return
         s.loadErrors++
-        s.lastError = NetworkProbe.describe(error)
+        s.lastError = error.cause?.message?.take(120) ?: error.message?.take(120) ?: error.javaClass.simpleName
     }
 
     override fun onPositionDiscontinuity(
