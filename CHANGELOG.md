@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.39
+
+- **"Puxar atrás" mais à vista** — o botão passa para logo a seguir a Retroceder / Pausa / Avançar, em vez de ficar escondido ao fundo da barra.
+
 ## 1.0.38
 
 - **Mudar de canal volta a ser rápido** — com conta de 1 ligação, o servidor recusa o canal novo durante um instante, enquanto ainda conta a ligação do anterior. A 1.0.37 esperava 2 segundos (e depois 4) antes de tentar outra vez, e o ecrã ficava escuro. Agora volta a pedir logo meio segundo depois, um pedido de cada vez, sem abrir ligações a mais.

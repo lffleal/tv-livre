@@ -873,6 +873,14 @@ fun PlayerScreen(
                         }
                     }
 
+                    // TV Livre: "Puxar atrás" right after the playback buttons, where it is seen.
+                    if (catchupChannel != null) {
+                        Spacer(Modifier.width(20.dp))
+                        BarChip(Icons.Filled.History, stringResource(R.string.tvlivre_catchup), false) {
+                            controlsVisible = false
+                            catchupVisible = true
+                        }
+                    }
                     Spacer(Modifier.width(20.dp))
                     BarChip(Icons.Filled.Info, stringResource(R.string.player_info), false) {
                         showBanner(currentId, expand = true)
@@ -891,13 +899,6 @@ fun PlayerScreen(
                         stringResource(if (favNow) R.string.common_remove_favourite else R.string.common_favourite),
                         favNow,
                     ) { toggleFavouriteHere() }
-                    if (catchupChannel != null) {
-                        Spacer(Modifier.width(10.dp))
-                        BarChip(Icons.Filled.History, stringResource(R.string.tvlivre_catchup), false) {
-                            controlsVisible = false
-                            catchupVisible = true
-                        }
-                    }
                     Spacer(Modifier.width(10.dp))
                     BarChip(Icons.Filled.Subtitles, stringResource(R.string.player_subtitles), panel == Panel.SUBTITLES) {
                         panel = if (panel == Panel.SUBTITLES) Panel.NONE else Panel.SUBTITLES; interaction++
