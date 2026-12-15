@@ -129,6 +129,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -378,15 +379,22 @@ fun PlayerScreen(
         bannerInteraction++
     }
 
-    fun tuneTo(channel: Channel, debounce: Boolean = false) {
+    // TV Livre: only the newest channel change may reach the player. Each change looks things up
+    // in the database first; without this, a slow lookup for a channel zapped past could finish
+    // after the one the viewer stopped on and tune to the wrong channel.
+    var tuneJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    suspend fun startTune(channel: Channel, debounce: Boolean) {
         currentId = channel.id
         app.opentv.ui.channels.LastWatched.channelId = channel.id
         paused = false
         settings.lastChannelId = channel.id
-        scope.launch {
+        run {
             val source = graph.sourceRepository.byId(channel.sourceId)
             // Xtream/M3U carry a ready URL; a Stalker channel's URL is minted here from its cmd.
             val url = graph.catalogRepository.resolvePlaybackUrl(channel, source)
+            // A newer channel change cancelled this one while it was looking things up.
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             controller.play(
                 PlayerController.Request(
                     url = url,
@@ -402,18 +410,24 @@ fun PlayerScreen(
         }
     }
 
+    fun tuneTo(channel: Channel, debounce: Boolean = false) {
+        tuneJob?.cancel()
+        tuneJob = scope.launch { startTune(channel, debounce) }
+    }
+
     fun playChannelId(id: Long, debounce: Boolean = false) {
         // Remember where we came from so "Last channel" can bounce straight back. Quality switches
         // go through tuneTo directly, so they never count as a channel change here.
         (queueId ?: currentId)?.let { if (it != id) previousId = it }
         queueId = id
-        scope.launch {
+        tuneJob?.cancel()
+        tuneJob = scope.launch {
             val channel = graph.catalogRepository.channel(id) ?: return@launch
             // The copy that has been measured to play best, when optimising has anything to say.
             val pick = graph.diagnostics.preferredCopy(channel)
             val list = graph.catalogRepository.variants(pick)
             variants = if (list.none { it.id == pick.id }) list + pick else list
-            tuneTo(pick, debounce)
+            startTune(pick, debounce)
         }
     }
 

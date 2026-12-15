@@ -126,6 +126,8 @@ class PlayerController(
     private var switchJob: Job? = null
     /** TV Livre: watches a live stream that sits "a carregar" too long and reconnects it. */
     private var stallJob: Job? = null
+    /** TV Livre: the pending automatic reconnect, if any. Only one can exist. */
+    private var recoveryJob: Job? = null
     private var current: Request? = null
     private var consecutiveFailures = 0
 
@@ -152,36 +154,24 @@ class PlayerController(
         }
 
     /**
-     * Retry policy tuned for IPTV rather than for CDNs.
-     *
-     * A provider under load returns 403, 429 or 500 for a few seconds and then serves the
-     * stream perfectly well. ExoPlayer's default is to give up almost immediately on those,
-     * which surfaces to the user as a channel that "doesn't work" but plays fine on the
-     * second try. We retry them with backoff instead. 401 and 404 are not retried — those
-     * genuinely will not fix themselves.
+     * TV Livre: the player itself only rides out short network blips and transient server errors,
+     * and only for a few seconds. Anything longer is handed to [scheduleRecovery], the single
+     * place that decides whether to reconnect. Before, the player retried 401/403 for ~15 s while
+     * the stall watchdog and the error handler each started their own reconnects on top of it,
+     * which on a 1-connection account opened connections over each other and got them refused.
      */
     private val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val statusCode =
                 (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-
+            if (info.errorCount > MAX_LOAD_RETRIES) return C_TIME_UNSET
             return when (statusCode) {
-                404, 410 -> C_TIME_UNSET
-                // TV Livre: many panels answer 401 for a few seconds while the previous channel's
-                // connection is still counted (1 connection accounts), so 401 is retried too.
-                401, 403, 405, 429, 500, 502, 503, 504 -> backoffFor(info.errorCount)
-                null -> backoffFor(info.errorCount) // network blips
-                // TV Livre: panels answer "too many connections" with odd codes (458, 509, 512…)
-                // for a second or two after the previous channel's connection closed.
-                else -> if ((statusCode ?: 0) in 400..599) backoffFor(info.errorCount) else super.getRetryDelayMsFor(info)
+                null, 500, 502, 503, 504 -> LOAD_RETRY_DELAY_MILLIS * info.errorCount
+                else -> C_TIME_UNSET
             }
         }
 
         override fun getMinimumLoadableRetryCount(dataType: Int): Int = MAX_LOAD_RETRIES
-
-        private fun backoffFor(errorCount: Int): Long =
-            if (errorCount > MAX_LOAD_RETRIES) C_TIME_UNSET
-            else minOf(INITIAL_BACKOFF_MILLIS * (1L shl (errorCount - 1)), MAX_BACKOFF_MILLIS)
     }
 
     /**
@@ -256,21 +246,14 @@ class PlayerController(
 
                 override fun onPlayerError(error: PlaybackException) {
                     stallJob?.cancel()
-                    consecutiveFailures++
-                    val request = current
-                    _state.value = State.Error(
-                        title = request?.title.orEmpty(),
-                        message = PlaybackErrors.describe(error),
-                        canRetry = consecutiveFailures < MAX_AUTO_RESTARTS,
-                    )
-                    // One silent restart covers the common case of a provider dropping the
-                    // connection when another device on the account starts streaming.
-                    if (consecutiveFailures < MAX_AUTO_RESTARTS && request != null) {
-                        scope.launch {
-                            delay(AUTO_RESTART_DELAY_MILLIS)
-                            if (current == request) play(request, debounce = false, restart = true)
-                        }
+                    val request = current ?: return
+                    // A live stream that fell behind its window just needs to jump to the edge.
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        seekToDefaultPosition()
+                        prepare()
+                        return
                     }
+                    scheduleRecovery(request, PlaybackErrors.describe(error))
                 }
             })
         }
@@ -282,8 +265,7 @@ class PlayerController(
     /**
      * TV Livre: a live stream that stays "a carregar" for [STALL_RESTART_MILLIS] — on start, when
      * the panel still holds the previous connection open and sends nothing, or mid-programme, when
-     * the feed dries up — is reconnected automatically, the way leaving and coming back did by hand.
-     * Gives up after [MAX_AUTO_RESTARTS] tries in a row and says so.
+     * the feed dries up — is handed to [scheduleRecovery], like an error.
      */
     private fun watchForStall(playbackState: Int) {
         stallJob?.cancel()
@@ -292,17 +274,34 @@ class PlayerController(
         stallJob = scope.launch {
             delay(if (preview) PREVIEW_STALL_RESTART_MILLIS else STALL_RESTART_MILLIS)
             if (current != request || player.playbackState != Player.STATE_BUFFERING) return@launch
-            consecutiveFailures++
-            if (consecutiveFailures < MAX_AUTO_RESTARTS) {
-                play(request, debounce = false, restart = true)
-            } else {
-                player.stop()
-                _state.value = State.Error(
-                    title = request.title,
-                    message = "A emissão não está a chegar. Tenta de novo ou escolhe outro canal.",
-                    canRetry = true,
-                )
-            }
+            scheduleRecovery(request, "A emissão não está a chegar.")
+        }
+    }
+
+    /**
+     * TV Livre: the one and only reconnect path. Closes the connection first, waits (longer each
+     * time, so a 1-connection panel has released the previous one), then reconnects. After
+     * [MAX_AUTO_RESTARTS] tries in a row it stops and says so — hammering the provider can get the
+     * account blocked. Only a channel that actually starts playing resets the count.
+     */
+    private fun scheduleRecovery(request: Request, reason: String) {
+        recoveryJob?.cancel()
+        stallJob?.cancel()
+        player.stop()
+        if (backgrounded || current != request) return
+        if (consecutiveFailures >= MAX_AUTO_RESTARTS) {
+            _state.value = State.Error(
+                title = request.title,
+                message = "$reason Tenta de novo ou escolhe outro canal.",
+                canRetry = true,
+            )
+            return
+        }
+        consecutiveFailures++
+        _state.value = State.Buffering(request.title)
+        recoveryJob = scope.launch {
+            delay(AUTO_RESTART_DELAY_MILLIS * consecutiveFailures)
+            if (current == request && !backgrounded) play(request, debounce = false, restart = true)
         }
     }
 
@@ -319,6 +318,7 @@ class PlayerController(
         // Cancelling here is what makes fast channel-changing safe: the previous switch never
         // reaches the player, so we never stack prepares.
         switchJob?.cancel()
+        if (!restart) recoveryJob?.cancel()
         current = request
         app.opentv.diagnostics.PlaybackBusy.set(this, true)
 
@@ -378,6 +378,7 @@ class PlayerController(
         backgrounded = true
         switchJob?.cancel()
         stallJob?.cancel()
+        recoveryJob?.cancel()
         player.pause()
         player.stop()
         app.opentv.diagnostics.PlaybackBusy.set(this, false)
@@ -446,6 +447,7 @@ class PlayerController(
     fun stop() {
         switchJob?.cancel()
         stallJob?.cancel()
+        recoveryJob?.cancel()
         current = null
         app.opentv.diagnostics.PlaybackBusy.set(this, false)
         diagnostics?.onStopped()
@@ -457,6 +459,7 @@ class PlayerController(
     fun release() {
         switchJob?.cancel()
         stallJob?.cancel()
+        recoveryJob?.cancel()
         app.opentv.diagnostics.PlaybackBusy.set(this, false)
         diagnostics?.onStopped()
         player.release()
@@ -472,11 +475,10 @@ class PlayerController(
 
         const val SWITCH_DEBOUNCE_MILLIS = 350L
         const val SEEK_INCREMENT_MILLIS = 15_000L
-        const val INITIAL_BACKOFF_MILLIS = 500L
-        const val MAX_BACKOFF_MILLIS = 8_000L
-        const val MAX_LOAD_RETRIES = 5
+        const val LOAD_RETRY_DELAY_MILLIS = 1_000L
+        const val MAX_LOAD_RETRIES = 2
         const val MAX_AUTO_RESTARTS = 3
-        const val AUTO_RESTART_DELAY_MILLIS = 1_500L
+        const val AUTO_RESTART_DELAY_MILLIS = 2_000L
 
         /**
          * Larger than ExoPlayer's defaults. IPTV sources are much twitchier than a CDN, and a
