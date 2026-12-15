@@ -39,19 +39,22 @@ public partial class MainWindow : Window
 
     private int _playVersion;
     private Task _playChain = Task.CompletedTask;
-    private int _retries;
 
-    // Encravamentos: um canal em direto que fica «a carregar» ou parado religa sozinho.
+    // Religar: um só caminho para erros, quedas e encravamentos (como no Android). Até 3
+    // tentativas seguidas, com pausas a crescer, e nunca duas ao mesmo tempo — com conta de
+    // 1 ligação, dois pedidos sobrepostos fazem o servidor recusar o canal.
     private const int BaseCaching = 1500;
     private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan FrozenLimit = TimeSpan.FromSeconds(15);
-    private const int MaxStallRestarts = 3;
+    private static readonly TimeSpan StableAfter = TimeSpan.FromMinutes(1);
+    private const int MaxRecoveries = 3;
     private bool _watching;
+    private bool _recovering;
     private DateTime? _loadingSince;
     private DateTime _lastProgress = DateTime.Now;
     private long _lastTime = -1;
-    private int _stallRestarts;
-    private DateTime _lastStall = DateTime.MinValue;
+    private int _failures;
+    private DateTime? _playingSince;
     private int _caching = BaseCaching;
 
     private bool _fullscreen;
@@ -144,6 +147,9 @@ public partial class MainWindow : Window
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _clock.Stop();
+        _recovering = false; // uma tentativa à espera já não volta a ligar o canal
+        _watching = false;
+        Interlocked.Increment(ref _playVersion);
         Store.SaveState(_state);
         var mp = _mp;
         if (mp != null)
@@ -383,8 +389,9 @@ public partial class MainWindow : Window
         item.IsPlaying = true;
         _inCatchup = false;
         _catchupProgramme = null;
-        _retries = 0;
-        _stallRestarts = 0;
+        _failures = 0;
+        _recovering = false;
+        _playingSince = null;
         _caching = BaseCaching;
         _watching = true;
         _state.LastStreamId = item.Channel.StreamId;
@@ -409,7 +416,7 @@ public partial class MainWindow : Window
         if (_current == null || source == null) return;
         _inCatchup = true;
         _catchupProgramme = p;
-        _retries = 0;
+        _recovering = false;
         _watching = false;
         CatchupPanel.Visibility = Visibility.Collapsed;
         StartMedia(Xtream.CatchupUrl(_account, source.StreamId, p));
@@ -455,8 +462,8 @@ public partial class MainWindow : Window
     private void OnPlaying()
     {
         ShowCenter(null);
-        _retries = 0;
         _loadingSince = null;
+        _playingSince ??= DateTime.Now;
         _lastProgress = DateTime.Now;
         if (_mp == null) return;
         _mp.Volume = _state.Volume;
@@ -484,7 +491,7 @@ public partial class MainWindow : Window
             ShowCenter("Não foi possível abrir este programa.\nPode já não estar guardado no servidor.");
             return;
         }
-        RetryLive();
+        Recover("Sem sinal…");
     }
 
     private void OnEnded()
@@ -496,31 +503,50 @@ public partial class MainWindow : Window
             return;
         }
         // Num canal em direto, "acabou" quer dizer que a ligação caiu.
-        RetryLive();
+        Recover("A ligação caiu…");
     }
 
-    private async void RetryLive()
+    /// <summary>
+    /// O único sítio onde o canal em direto volta a ligar sozinho. Pára o que está a dar, espera
+    /// (2 s, 4 s, 6 s) e liga outra vez com mais vídeo de reserva. Se já há uma tentativa à espera,
+    /// não junta outra. Ao fim de 3 seguidas desiste e diz porquê.
+    /// </summary>
+    private async void Recover(string reason)
     {
         var item = _current;
-        if (item == null) return;
-        if (_retries >= 5)
+        var mp = _mp;
+        if (item == null || mp == null || _inCatchup || _recovering) return;
+
+        _failures++;
+        _playingSince = null;
+        if (_failures > MaxRecoveries)
         {
             _watching = false;
-            ShowCenter("Este canal não está a responder.\nExperimenta outro canal.");
+            _loadingSince = null;
+            _ = Task.Run(() => { try { mp.Stop(); } catch { } });
+            ShowCenter("Este canal não está a responder.\nCarrega no canal outra vez ou escolhe outro.");
+            ShowControls();
             return;
         }
-        _retries++;
-        ShowCenter("Sem sinal… a tentar outra vez");
-        var version = _playVersion;
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        if (version != _playVersion || _current != item || _inCatchup) return;
+
+        _recovering = true;
+        _watching = false;
+        _loadingSince = null;
+        var version = Interlocked.Increment(ref _playVersion); // anula um arranque ainda na fila
+        _playChain = _playChain.ContinueWith(_ => { try { mp.Stop(); } catch { } }, TaskScheduler.Default);
+        ShowCenter(reason + " a tentar outra vez");
+
+        await Task.Delay(TimeSpan.FromSeconds(2 * _failures));
+        if (!_recovering || version != _playVersion || _current != item || _inCatchup) return;
+        _recovering = false;
+        _watching = true;
+        _caching = Math.Min(6000, _caching + 1500);
         StartMedia(Xtream.LiveUrl(_account, item.Channel.StreamId));
-        ShowCenter("Sem sinal… a tentar outra vez");
     }
 
     /// <summary>
     /// Chamado a cada segundo: se o canal em direto está «a carregar» há mais de 12 s, ou a imagem
-    /// não anda há 15 s, volta a ligar sozinho (até 3 vezes seguidas), com mais reserva de cada vez.
+    /// não anda há 15 s, pede para religar. Um minuto a dar bem apaga as falhas anteriores.
     /// </summary>
     private void WatchForStall()
     {
@@ -537,28 +563,12 @@ public partial class MainWindow : Window
         var state = _mp.State;
         var loadingTooLong = _loadingSince is { } since && now - since > StallLimit;
         var frozen = state == Vlc.VLCState.Playing && now - _lastProgress > FrozenLimit;
-        if (!loadingTooLong && !frozen)
+        if (loadingTooLong || frozen)
         {
-            // Um minuto a dar bem: as tentativas voltam ao início.
-            if (_stallRestarts > 0 && _loadingSince == null && now - _lastStall > TimeSpan.FromMinutes(1)) _stallRestarts = 0;
+            Recover("A emissão parou…");
             return;
         }
-
-        _lastStall = now;
-        _stallRestarts++;
-        if (_stallRestarts > MaxStallRestarts)
-        {
-            _watching = false;
-            _loadingSince = null;
-            var mp = _mp;
-            Task.Run(() => { try { mp.Stop(); } catch { } });
-            ShowCenter("A emissão não está a chegar.\nCarrega no canal outra vez ou escolhe outro.");
-            ShowControls();
-            return;
-        }
-        _caching = Math.Min(6000, _caching + 1500);
-        StartMedia(Xtream.LiveUrl(_account, _current.Channel.StreamId));
-        ShowCenter("A emissão parou… a ligar outra vez");
+        if (_failures > 0 && _playingSince is { } ok && now - ok > StableAfter) _failures = 0;
     }
 
     private void Zap(int direction)
