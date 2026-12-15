@@ -11,7 +11,7 @@
     <RootNamespace>TVLivre</RootNamespace>
     <ApplicationIcon>Assets\tvlivre.ico</ApplicationIcon>
     <!-- Subir esta versão e enviar para o main publica uma nova versão Windows (windows-v<versão>). -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>TV Livre</Product>
     <Company>lffleal</Company>
     <Copyright>GPL-3.0-or-later</Copyright>
