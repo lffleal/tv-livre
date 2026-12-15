@@ -120,11 +120,12 @@ class PlayerController(
         DefaultDataSource.Factory(context, httpFactory)
 
     /**
-     * TV Livre: the player itself only rides out short network blips and transient server errors,
-     * and only for a few seconds. Anything longer is handed to [scheduleRecovery], the single
-     * place that decides whether to reconnect. Before, the player retried 401/403 for ~15 s while
-     * the stall watchdog and the error handler each started their own reconnects on top of it,
-     * which on a 1-connection account opened connections over each other and got them refused.
+     * TV Livre: the player itself rides out a short refusal on its own — quickly, a few times, one
+     * request at a time. On a 1-connection account, the panel refuses the new channel (401, 403,
+     * 429, 458, 509…) for a moment while it still counts the previous channel's connection; asking
+     * again half a second later is what makes zapping fast. A refused request holds no connection,
+     * so these retries never overlap anything. Only if they all fail does [scheduleRecovery] (the
+     * single reconnect path) take over. 404/410 mean the stream is gone and are not retried.
      */
     private val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
@@ -132,7 +133,9 @@ class PlayerController(
                 (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
             if (info.errorCount > MAX_LOAD_RETRIES) return C_TIME_UNSET
             return when (statusCode) {
-                null, 500, 502, 503, 504 -> LOAD_RETRY_DELAY_MILLIS * info.errorCount
+                404, 410 -> C_TIME_UNSET
+                null -> LOAD_RETRY_DELAY_MILLIS * info.errorCount // network blip
+                in 400..599 -> LOAD_RETRY_DELAY_MILLIS * info.errorCount
                 else -> C_TIME_UNSET
             }
         }
@@ -422,10 +425,10 @@ class PlayerController(
 
         const val SWITCH_DEBOUNCE_MILLIS = 350L
         const val SEEK_INCREMENT_MILLIS = 15_000L
-        const val LOAD_RETRY_DELAY_MILLIS = 1_000L
-        const val MAX_LOAD_RETRIES = 2
+        const val LOAD_RETRY_DELAY_MILLIS = 500L
+        const val MAX_LOAD_RETRIES = 3
         const val MAX_AUTO_RESTARTS = 3
-        const val AUTO_RESTART_DELAY_MILLIS = 2_000L
+        const val AUTO_RESTART_DELAY_MILLIS = 1_500L
 
         /**
          * Larger than ExoPlayer's defaults. IPTV sources are much twitchier than a CDN, and a
@@ -433,7 +436,7 @@ class PlayerController(
          */
         const val MIN_BUFFER_MILLIS = 15_000
         const val MAX_BUFFER_MILLIS = 60_000
-        const val BUFFER_FOR_PLAYBACK_MILLIS = 2_500
+        const val BUFFER_FOR_PLAYBACK_MILLIS = 1_500
         // TV Livre: after a stall, rebuild a bigger cushion before resuming so Full HD on a weak
         // Wi-Fi doesn't stop-start every few seconds.
         const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MILLIS = 8_000

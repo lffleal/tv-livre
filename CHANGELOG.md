@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.38
+
+- **Mudar de canal volta a ser rápido** — com conta de 1 ligação, o servidor recusa o canal novo durante um instante, enquanto ainda conta a ligação do anterior. A 1.0.37 esperava 2 segundos (e depois 4) antes de tentar outra vez, e o ecrã ficava escuro. Agora volta a pedir logo meio segundo depois, um pedido de cada vez, sem abrir ligações a mais.
+- O canal começa a dar mais cedo (junta 1,5 s de vídeo em vez de 2,5 s antes de arrancar).
+- **"Para trás" passa a chamar-se "Puxar atrás"**.
+- **"Puxar atrás" aparece em mais canais** — a app reconhece melhor as cópias do mesmo canal quando o fornecedor escreve o nome de formas diferentes (ex.: "PT | Sport TV 2 LOW", "SPORTTV 2 ᴴᴰ", "Sport TV 2 1080p").
+
 ## 1.0.37
 
 **App simplificada** — ficou só o que usas: TV em direto (Favoritos e Todos), conta M3U, "Para trás" dentro do canal, estatísticas e enviar a conta entre telemóvel e TV. A app passou para menos de metade do tamanho.

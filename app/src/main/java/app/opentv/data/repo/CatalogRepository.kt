@@ -391,11 +391,22 @@ class CatalogRepository(
 
 /** TV Livre: "PT| Sport TV 1 Full HD" and "PT: SPORT TV 1 LOW" both become "sporttv1". */
 internal fun baseChannelName(raw: String): String {
-    var name = raw.lowercase()
-    val cut = name.indexOfFirst { it == '|' || it == ':' }
-    if (cut in 1..4) name = name.substring(cut + 1)
-    val qualityWords = setOf("hd", "fhd", "uhd", "4k", "hq", "lq", "low", "sd", "hevc", "h265", "h264", "full", "backup", "raw", "50fps", "60fps")
+    // NFKC folds the fancy letters some lists use ("ᴴᴰ", "ＨＤ", "²") into plain ones.
+    var name = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC).lowercase()
+    // A short country/provider prefix ("PT:", "PT |", "|PT|", "PT -", "PT ➾ ") is not part of the name.
+    Regex("^[^\\p{L}\\p{N}]*(?:\\p{L}{2}[^\\p{L}\\p{N}]*[|:\\-–—➾»>/]+|\\p{L}{3}[^\\p{L}\\p{N}]*[|:]+)").find(name)?.let { prefix ->
+        val rest = name.substring(prefix.range.last + 1)
+        if (rest.any { it.isLetterOrDigit() }) name = rest
+    }
     return name.split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotEmpty() && it !in qualityWords }
+        .filter { it.isNotEmpty() && it !in CHANNEL_NAME_NOISE && !RESOLUTION.matches(it) }
         .joinToString("")
 }
+
+/** Words that tell copies of the same channel apart (quality, codec, country) — not the channel. */
+private val CHANNEL_NAME_NOISE = setOf(
+    "hd", "fhd", "uhd", "4k", "8k", "hq", "lq", "low", "sd", "hevc", "h265", "h264", "x265", "x264",
+    "full", "backup", "raw", "50fps", "60fps", "25fps", "fps", "pt", "por", "portugal", "hdr",
+    "multi", "multiaudio", "audio", "vip", "orig", "original",
+)
+private val RESOLUTION = Regex("\\d{3,4}[pi]")
