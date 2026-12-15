@@ -52,29 +52,22 @@ keep it alive. That is the entire point.
 - **Live TV** from Xtream Codes logins and plain M3U/M3U8 playlists
 - **A guide that stays put** — XMLTV EPG that survives restarts, refreshes incrementally, and
   never wipes itself
-- **Recording (DVR)** — record to the box, a USB drive or your NAS (SMB); schedule from the
-  guide; series-link a whole show; play back in-app with full seeking
-- **Catch-up / archive** where your provider offers it, plus **programme reminders**
-- **Movies and series** with resume and per-profile watch history
-- **Favourites, categories, hide channels, search**, picture-in-picture, aspect control, and
-  hand-off to an external player
-- **Free sync between your own devices** — favourites, watch history and NAS recordings, over
-  your wifi or Tailscale, with no server of ours
-- **Multiple languages** (fully translated to Spanish), a parental PIN, profiles, and self-updates
+- **Catch-up / archive** right inside the channel, where your provider offers it
+- **Favourites and hide channels**, copy/quality choice, aspect control, subtitles and audio
+  tracks, stream statistics, and hand-off to an external player
+- **Send your account from phone to TV** with a QR code or a 6-digit code — directly over your
+  wifi, no server of ours
+- **Self-updates**
 - **D-pad first** — designed for a remote, works with a touchscreen
 - **One APK** for Android TV, Fire TV, phones and tablets
 
 ## Screenshots
 
-The live TV guide — programme grid, favourites, and a live preview:
+The live TV guide:
 
 ![OpenTV live TV guide](docs/screenshots/01-guide.png)
 
-| Recordings &amp; reminders | Free cloud sync — your own NAS, no server |
-| :---: | :---: |
-| ![Recordings and reminders](docs/screenshots/02-recordings.png) | ![NAS cloud sync](docs/screenshots/03-cloud-sync.png) |
-| Movies &amp; series | Settings |
-| ![Movies](docs/screenshots/04-movies.png) | ![Settings](docs/screenshots/05-settings.png) |
+![Settings](docs/screenshots/05-settings.png)
 
 Open-source through and through — the About screen carries the licence, the links, and a donation QR:
 
@@ -83,7 +76,7 @@ Open-source through and through — the About screen carries the licence, the li
 ## What it deliberately does not do
 
 - **No servers of ours, no web dashboard, no account.** Your provider credentials never leave
-  your device, and syncing happens directly between your devices — or through your own NAS —
+  your device, and the phone-to-TV hand-off happens directly between your devices,
   never through a machine we run. This is a feature, not a gap — see
   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the reasoning, and note that "sync your
   channel list to *our* servers" is precisely the feature whose hosting bill makes a one-off

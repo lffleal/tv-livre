@@ -169,7 +169,6 @@ fun AddSourceScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Scrolls sideways so the third chip isn't crushed on a phone held upright.
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -183,11 +182,6 @@ fun AddSourceScreen(
                     selected = kind == SourceKind.M3U,
                     onClick = { kind = SourceKind.M3U },
                     label = { Text(stringResource(R.string.onboarding_m3u_url)) },
-                )
-                FilterChip(
-                    selected = kind == SourceKind.STALKER,
-                    onClick = { kind = SourceKind.STALKER },
-                    label = { Text(stringResource(R.string.onboarding_stalker_portal)) },
                 )
             }
 
@@ -248,19 +242,6 @@ fun AddSourceScreen(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (kind == SourceKind.STALKER) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = mac,
-                    onValueChange = { mac = it },
-                    label = { Text(stringResource(R.string.onboarding_mac_address)) },
-                    supportingText = { Text(stringResource(R.string.onboarding_mac_help)) },
-                    trailingIcon = { PasteButton { mac += it } },
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

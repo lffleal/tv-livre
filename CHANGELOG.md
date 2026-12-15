@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.37
+
+**App simplificada** — ficou só o que usas: TV em direto (Favoritos e Todos), conta M3U, "Para trás" dentro do canal, estatísticas e enviar a conta entre telemóvel e TV. A app passou para menos de metade do tamanho.
+
+- **Canais mais estáveis** — quando um canal falha, a app tem agora uma única forma de tentar de novo (até 3 vezes, com pausas), em vez de quatro mecanismos ao mesmo tempo que se atropelavam e podiam abrir ligações a mais na conta.
+- **Mudar de canal depressa já não troca canais** — se carregares várias vezes seguidas, fica sempre o último que escolheste.
+- **Erros "credenciais" (401/403) deixam de ser repetidos às cegas** — a app já não insiste 15 segundos num pedido que o servidor recusou.
+- **Já não muda sozinha para outra cópia do canal** — escolhes tu a cópia/qualidade.
+- **"Para trás"** continua no próprio canal (menu do leitor) e funciona em qualquer cópia do canal que tenha arquivo.
+- **Removido:** gravações, filmes/séries/Stremio, contas Stalker/MAG, controlo parental, lembretes, sincronização automática, diagnóstico de rede e o ecrã "Otimizar" (que podia abrir ligações escondidas de madrugada). A tarefa noturna do "Otimizar" é cancelada na atualização.
+- Mensagens de erro do leitor em português.
+- Os teus favoritos, canais escondidos e a conta mantêm-se depois da atualização.
+
 ## 1.0.36
 
 - **Reprodutor atualizado** (ExoPlayer/Media3 1.5 → 1.9.4): correções na leitura de canais em direto.

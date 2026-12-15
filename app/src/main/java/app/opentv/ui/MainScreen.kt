@@ -71,25 +71,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.opentv.data.model.Channel
-import app.opentv.data.model.Movie
-import app.opentv.data.model.Recording
-import app.opentv.data.model.Series
 import app.opentv.ui.channels.HomeScreen
-import app.opentv.ui.downloads.LibraryScreen
-import app.opentv.ui.vod.MoviesScreen
-import app.opentv.ui.vod.SeriesScreen
 
 /**
- * The shell: a slim navigation rail down the left over a content area. The rail sits collapsed as
- * an icon strip and expands to show labels the moment focus lands in it — the TiviMate-style side
- * menu people asked for, instead of a top bar that ate a row of the guide. It overlays the content
- * rather than pushing it, so expanding the menu never reflows the guide underneath.
+ * The shell: a slim navigation rail down the left over the live TV screen. The rail sits collapsed
+ * as an icon strip and expands to show labels the moment focus lands in it. TV Livre has a single
+ * content area — live TV — so the rail only carries it, the update bell and Settings.
  */
 enum class Tab(val labelRes: Int, val icon: ImageVector) {
     LIVE(R.string.nav_live_tv, Icons.Filled.LiveTv),
-    MOVIES(R.string.nav_movies, Icons.Filled.Movie),
-    SHOWS(R.string.nav_shows, Icons.Filled.Tv),
-    LIBRARY(R.string.nav_library, Icons.Filled.VideoLibrary),
 }
 
 private val RAIL_COLLAPSED = 76.dp
@@ -101,113 +91,48 @@ fun MainScreen(
     hasSources: Boolean,
     isSyncing: Boolean,
     onPlayChannel: (Channel) -> Unit,
-    onOpenMovie: (Movie) -> Unit,
-    onOpenSeries: (Series) -> Unit,
-    onResume: (mediaKey: String, url: String, title: String) -> Unit,
     onAddSource: () -> Unit,
     onRefresh: () -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenProfiles: () -> Unit,
-    onPlayRecording: (Recording) -> Unit,
-    onPlayDownload: (mediaKey: String, url: String, title: String) -> Unit,
-    onPlayCatchup: (mediaKey: String, url: String, title: String, ua: String) -> Unit,
-    activeProfileName: String,
+    onPlayCatchup: (url: String, title: String, ua: String) -> Unit,
 ) {
-    // Content-type toggles: a switched-off type has its tab hidden here (and its sync skipped in
-    // CatalogRepository). Recordings is never a content type, so it always stays — which also means
-    // there is always at least one tab and never a blank shell, even with all three types off.
     val context = LocalContext.current
-    val settings = remember { AppSettings.get(context) }
-    val liveEnabled by settings.liveEnabled.collectAsState()
-    val moviesEnabled by settings.moviesEnabled.collectAsState()
-    val seriesEnabled by settings.seriesEnabled.collectAsState()
-    val libraryEnabled by settings.libraryEnabled.collectAsState()
-    val visibleTabs = remember(liveEnabled, moviesEnabled, seriesEnabled, libraryEnabled) {
-        // TV Livre: kept simple on purpose — live TV only (no films, series or recordings).
-        listOf(Tab.LIVE)
-    }
-    // The default/home tab is the first visible one — Live TV normally, otherwise the first type
-    // still switched on (or Recordings if none are).
-    val homeTab = visibleTabs.first()
 
-    var tab by remember { mutableStateOf(homeTab) }
+    // TV Livre: Back leaves straight away — no "Leave?" confirmation.
+    BackHandler { context.findActivity()?.finish() }
 
-    // If the selected tab gets hidden (its type toggled off while it's open), drop back to the
-    // home tab so the content area never tries to show a tab that's no longer there.
-    LaunchedEffect(visibleTabs) {
-        if (tab !in visibleTabs) tab = homeTab
+    val content: @Composable () -> Unit = {
+        HomeScreen(
+            isTelevision = isTelevision,
+            hasSources = hasSources,
+            isSyncing = isSyncing,
+            onPlayChannel = onPlayChannel,
+            onAddSource = onAddSource,
+            onRefresh = onRefresh,
+            onPlayCatchup = onPlayCatchup,
+        )
     }
 
-    // Back from a non-home tab returns to the home tab rather than dropping out of the app.
-    BackHandler(enabled = tab != homeTab) { tab = homeTab }
-
-    // TV Livre: Back on the home tab leaves straight away — no "Leave?" confirmation.
-    BackHandler(enabled = tab == homeTab) { context.findActivity()?.finish() }
-
-    val tabContent: @Composable () -> Unit = {
-            when (tab) {
-                Tab.LIVE -> HomeScreen(
-                    isTelevision = isTelevision,
-                    hasSources = hasSources,
-                    isSyncing = isSyncing,
-                    onPlayChannel = onPlayChannel,
-                    onAddSource = onAddSource,
-                    onRefresh = onRefresh,
-                    onPlayCatchup = onPlayCatchup,
-                )
-                Tab.MOVIES -> MoviesScreen(
-                    onOpenMovie = onOpenMovie,
-                    onResume = onResume,
-                    onOpenSearch = onOpenSearch,
-                    hasSources = hasSources,
-                    isSyncing = isSyncing,
-                )
-                Tab.SHOWS -> SeriesScreen(
-                    onOpenSeries = onOpenSeries,
-                    onResume = onResume,
-                    onOpenSearch = onOpenSearch,
-                    hasSources = hasSources,
-                    isSyncing = isSyncing,
-                )
-                Tab.LIBRARY -> LibraryScreen(onPlay = onPlayDownload, onPlayRecording = onPlayRecording)
-            }
-    }
-
-    // A phone held upright: no room for a side rail next to the content, so the tabs move to a
-    // bar along the bottom and Search / profile / Settings to a slim bar along the top.
+    // A phone held upright: no room for a side rail next to the content, so the update bell and
+    // Settings move to a slim bar along the top.
     if (isCompactWidth()) {
         Column(Modifier.fillMaxSize()) {
             CompactTopBar(
-                title = stringResource(tab.labelRes),
-                activeProfileName = activeProfileName,
-                onOpenSearch = onOpenSearch,
-                onOpenProfiles = onOpenProfiles,
+                title = stringResource(Tab.LIVE.labelRes),
                 onOpenSettings = onOpenSettings,
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) { tabContent() }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             StatusBar()
-            CompactTabBar(tabs = visibleTabs, current = tab, onSelect = { tab = it })
         }
         return
     }
 
-    // The rail sits beside the content and pushes it, rather than floating over it. The Live TV
-    // screen has its own category rail down its left edge, and an overlaying menu would land on top
-    // of it and leave a sliver poking out — so they live side by side and never collide.
+    // The rail sits beside the content and pushes it, rather than floating over it: the Live TV
+    // screen has its own category rail down its left edge.
     Column(Modifier.fillMaxSize()) {
       Row(Modifier.weight(1f).fillMaxWidth()) {
-        NavRail(
-            tabs = visibleTabs,
-            current = tab,
-            onSelect = { tab = it },
-            onOpenSearch = onOpenSearch,
-            onOpenSettings = onOpenSettings,
-            onOpenProfiles = onOpenProfiles,
-            activeProfileName = activeProfileName,
-        )
-
-        Box(Modifier.weight(1f).fillMaxHeight()) { tabContent() }
+        NavRail(onOpenSettings = onOpenSettings)
+        Box(Modifier.weight(1f).fillMaxHeight()) { content() }
       }
       StatusBar()
     }
@@ -266,9 +191,6 @@ private fun StatusBar() {
 @Composable
 private fun CompactTopBar(
     title: String,
-    activeProfileName: String,
-    onOpenSearch: () -> Unit,
-    onOpenProfiles: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -302,51 +224,9 @@ private fun CompactTopBar(
     }
 }
 
-/** The portrait tab bar: the same tabs as the rail, as icon-over-label buttons along the bottom. */
-@Composable
-private fun CompactTabBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-    ) {
-        tabs.forEach { t ->
-            val selected = t == current
-            val tint = if (selected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelect(t) }
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(t.icon, contentDescription = null, tint = tint)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    stringResource(t.labelRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tint,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun NavRail(
-    tabs: List<Tab>,
-    current: Tab,
-    onSelect: (Tab) -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenProfiles: () -> Unit,
-    activeProfileName: String,
     modifier: Modifier = Modifier,
 ) {
     // Expand whenever focus is anywhere inside the rail; collapse back to icons when it leaves.
@@ -400,9 +280,7 @@ private fun NavRail(
         }
         Spacer(Modifier.height(8.dp))
 
-        tabs.forEach { t ->
-            RailItem(t.icon, stringResource(t.labelRes), expanded, current == t) { onSelect(t) }
-        }
+        RailItem(Tab.LIVE.icon, stringResource(Tab.LIVE.labelRes), expanded, true) {}
 
         // A gap before the utility items. Not weight(1f) — weight can't be measured inside a
         // vertical scroll, and it was the mechanism that let Settings overflow off-screen.

@@ -14,8 +14,8 @@ android {
         applicationId = "pt.lffleal.tvlivre"
         minSdk = 23
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.0.36"
+        versionCode = 38
+        versionName = "1.0.37"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -89,6 +89,12 @@ android {
         }
     }
 
+    // The exported Room schemas, so the migration test (Robolectric reads the debug app's assets)
+    // can build an old database. Debug builds only; the release APK does not carry them.
+    sourceSets {
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -126,7 +132,6 @@ dependencies {
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.exoplayer.rtsp)
     implementation(libs.media3.ui)
-    implementation(libs.media3.session)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ffmpeg)
 
@@ -140,17 +145,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.datastore.preferences)
-    // Storage Access Framework helpers - write recordings to a plugged-in USB / external
-    // drive via a user-granted tree URI, with no storage permission.
-    implementation(libs.androidx.documentfile)
     implementation(libs.coil.compose)
     implementation(libs.zxing.core)
     // TV Livre: Google's QR scanner (no camera permission needed), to send the account to a TV.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
-    // SMB/CIFS client for recording to a NAS (Synology etc.) and playing those recordings
-    // back in-app over the network. Pure-Java SMB2/3, no native bits.
-    implementation("com.hierynomus:smbj:0.12.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

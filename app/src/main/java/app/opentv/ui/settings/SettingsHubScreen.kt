@@ -61,15 +61,9 @@ import app.opentv.R
 @Composable
 fun SettingsHubScreen(
     onOpenProviders: () -> Unit,
-    onOpenAddons: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenChannels: () -> Unit,
-    onOpenWebManager: () -> Unit,
     onOpenDisplay: () -> Unit,
-    onOpenParental: () -> Unit,
-    onOpenSync: () -> Unit,
-    onOpenRecordings: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -92,14 +86,9 @@ fun SettingsHubScreen(
             sendToPhone,
         ),
         HubEntry(Icons.Filled.Dns, stringResource(R.string.settings_providers_title), stringResource(R.string.settings_providers_subtitle), onOpenProviders),
-        HubEntry(Icons.Filled.Extension, stringResource(R.string.settings_addons_title), stringResource(R.string.settings_addons_subtitle), onOpenAddons),
         HubEntry(Icons.Filled.LiveTv, stringResource(R.string.settings_guide_title), stringResource(R.string.settings_guide_subtitle), onOpenGuide),
         HubEntry(Icons.Filled.GridView, stringResource(R.string.common_channels), stringResource(R.string.settings_channels_subtitle), onOpenChannels),
-        HubEntry(Icons.Filled.PhoneAndroid, stringResource(R.string.settings_webmanager_title), stringResource(R.string.settings_webmanager_subtitle), onOpenWebManager),
         HubEntry(Icons.Filled.Tune, stringResource(R.string.settings_display_title), stringResource(R.string.settings_display_subtitle), onOpenDisplay),
-        HubEntry(Icons.Filled.Lock, stringResource(R.string.settings_parental_title), stringResource(R.string.settings_parental_subtitle), onOpenParental),
-        HubEntry(Icons.Filled.Sync, stringResource(R.string.settings_sync_title), stringResource(R.string.settings_sync_subtitle), onOpenSync),
-        HubEntry(Icons.Filled.Speed, stringResource(R.string.settings_diagnostics_title), stringResource(R.string.settings_diagnostics_subtitle), onOpenDiagnostics),
         HubEntry(Icons.Filled.Info, stringResource(R.string.settings_about_title), stringResource(R.string.settings_about_subtitle), onOpenAbout),
     )
 

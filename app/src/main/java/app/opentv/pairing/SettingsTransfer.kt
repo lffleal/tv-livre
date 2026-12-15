@@ -10,7 +10,7 @@ import org.json.JSONObject
 
 /**
  * TV Livre: the settings that travel between the phone and the TV together with the account and
- * the favourites. Only choices a person makes (picture size, PIN, hidden categories…) — nothing
+ * the favourites. Only choices a person makes (picture size, subtitles, language…) — nothing
  * that belongs to one device, like its layout, diagnostics or recordings folder.
  */
 object SettingsTransfer {
@@ -19,10 +19,6 @@ object SettingsTransfer {
     private val KEYS = setOf(
         "tvlivre_picture_mode",
         "subtitles_enabled",
-        "auto_switch_on_buffering",
-        "use_optimised_copies",
-        "hidden_categories",
-        "parental_pin_hash",
         "resume_last_channel",
         "live_pause_enabled",
         "theme_mode",
