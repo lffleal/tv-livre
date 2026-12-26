@@ -158,6 +158,7 @@ object Routes {
     const val PROVIDERS = "providers"
     const val CHANNELS = "channels"
     const val ABOUT = "about"
+    const val RECEIVE = "receive"
     const val EDIT_SOURCE = "edit-source/{sourceId}"
 
     // "Para trás": a past programme carries its archive stream inline.
@@ -248,7 +249,20 @@ private fun OpenTvApp(isTelevision: Boolean) {
                     onOpenChannels = { navController.navigate(Routes.CHANNELS) },
                     onOpenDisplay = { navController.navigate(Routes.APP_SETTINGS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                    onReceiveFromDevice = { navController.navigate(Routes.RECEIVE) },
                     onBack = { navController.popBackStack() },
+                )
+            }
+
+            // TV Livre: receive the account from another device — this one shows the QR code.
+            composable(Routes.RECEIVE) {
+                app.opentv.ui.onboarding.PhonePairingScreen(
+                    onReceived = { draft ->
+                        sourcesViewModel.receive(draft) {
+                            navController.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } }
+                        }
+                    },
+                    onCancel = { navController.popBackStack() },
                 )
             }
 

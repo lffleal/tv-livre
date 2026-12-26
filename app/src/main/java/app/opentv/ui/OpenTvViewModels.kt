@@ -5,6 +5,7 @@
  */
 package app.opentv.ui
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -92,6 +93,32 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
                 testResult = result.getOrNull(),
                 testError = result.exceptionOrNull()?.message,
             )
+        }
+    }
+
+    /**
+     * TV Livre: an account received from another device (its QR flow). If this device already has
+     * the same account, it is refreshed (new password, the other device's favourites added) instead
+     * of being added a second time.
+     */
+    fun receive(draft: Source, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            fun key(url: String) = url.trim().toHttpUrlOrNull()?.let { "${it.host.lowercase()}:${it.port}" }
+                ?: url.trim().trimEnd('/').lowercase()
+            val existing = graph.sourceRepository.observeAll().first().firstOrNull {
+                key(it.url) == key(draft.url) && it.username.orEmpty() == draft.username.orEmpty()
+            }
+            if (existing == null) {
+                saveAndSync(draft, onDone)
+                return@launch
+            }
+            val updated = if (draft.password != null && draft.password != existing.password) {
+                existing.copy(password = draft.password).also { graph.sourceRepository.save(it) }
+            } else existing
+            _ui.value = _ui.value.copy(syncing = true, syncMessage = "Loading channels…")
+            val result = graph.catalogRepository.syncLive(updated, System.currentTimeMillis())
+            _ui.value = _ui.value.copy(syncing = false, syncMessage = null)
+            onDone(result is CatalogRepository.SyncResult.Success)
         }
     }
 

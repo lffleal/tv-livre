@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.40
+
+- **Telemóvel sem conta pode ir buscá-la à TV** — no ecrã de configurar a conta há agora o botão «Receber a conta de outro aparelho (ler código QR)». Antes só dava para escrever o link à mão.
+- **Partilhar a conta em qualquer aparelho** — em Definições aparecem sempre três opções:
+  - «Enviar a conta para outro aparelho» — mostra um código QR;
+  - «Receber a conta de outro aparelho» — mostra um código QR (para a TV, que não tem câmara, receber de um telemóvel mesmo já tendo conta);
+  - «Ler o código QR de outro aparelho» — usa a câmara do telemóvel, para receber ou enviar.
+  Há boxes de TV que não se identificam como TV, e aí a opção de enviar não aparecia.
+- Receber uma conta que o aparelho já tem não a duplica: atualiza-a e junta os favoritos.
+
 ## 1.0.39
 
 - **"Puxar atrás" mais à vista** — o botão passa para logo a seguir a Retroceder / Pausa / Avançar, em vez de ficar escondido ao fundo da barra.

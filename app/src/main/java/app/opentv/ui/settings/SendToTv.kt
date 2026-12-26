@@ -52,7 +52,7 @@ object SendToTv {
 
 /** Returns the action that starts the whole flow; shows its own dialogs and messages. */
 @Composable
-fun rememberSendToTv(): () -> Unit {
+fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf<SendToTv.Target?>(null) }
@@ -87,6 +87,7 @@ fun rememberSendToTv(): () -> Unit {
                                 toast(result.message)
                                 if (result.ok) {
                                     target = null
+                                    onReceived()
                                     if (result.restart) {
                                         kotlinx.coroutines.delay(1_500)
                                         restartApp(context)
