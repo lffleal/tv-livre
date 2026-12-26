@@ -92,6 +92,7 @@ fun AddSourceScreen(
     }
 
     val ui by viewModel.ui.collectAsState()
+    val receiveFromDevice = app.opentv.ui.settings.rememberSendToTv(onReceived = onFinished)
 
     // When editing, find the source being edited and pre-fill every field from it. Keyed on its id
     // so the fields seed once the list has loaded; a fresh add leaves everything blank.
@@ -316,6 +317,15 @@ fun AddSourceScreen(
                     enabled = canSubmit && !ui.testing && !ui.syncing,
                 ) {
                     Text(if (ui.syncing) stringResource(R.string.onboarding_working) else stringResource(R.string.onboarding_save_load))
+                }
+            }
+
+            // TV Livre: on a phone with no account yet, take it from a TV (or another phone) that
+            // has one: that device shows a QR code (Definições → Enviar a conta para outro aparelho).
+            if (editingSourceId == null) {
+                Spacer(Modifier.height(20.dp))
+                OutlinedButton(onClick = receiveFromDevice) {
+                    Text("Receber a conta de outro aparelho (ler código QR)")
                 }
             }
 
