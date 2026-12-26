@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
@@ -65,6 +66,7 @@ fun SettingsHubScreen(
     onOpenChannels: () -> Unit,
     onOpenDisplay: () -> Unit,
     onOpenAbout: () -> Unit,
+    onReceiveFromDevice: () -> Unit,
     onBack: () -> Unit,
 ) {
     // TV Livre: on a phone, send this phone's account to a TV being set up (scan its QR code).
@@ -72,8 +74,15 @@ fun SettingsHubScreen(
     val onTv = remember(context) { app.opentv.isRunningOnTelevision(context) }
     val sendToTv = rememberSendToTv()
     val sendToPhone = rememberSendToPhone()
-    // Both ways are always offered: some TV boxes don't say they are a TV, and a phone can also
-    // pass its account to another phone. The one that fits this device comes first.
+    // Every way is always offered: some TV boxes don't say they are a TV, and a phone can also
+    // pass its account to another phone. A TV can't read a QR code, so it shows one both to send
+    // and to receive; a phone reads the other device's code. What fits this device comes first.
+    val receiveQr = HubEntry(
+        Icons.Filled.Download,
+        "Receber a conta de outro aparelho",
+        "Mostra um código QR para o telemóvel enviar a conta, os favoritos e as definições",
+        onReceiveFromDevice,
+    )
     val showQr = HubEntry(
         Icons.Filled.PhoneAndroid,
         "Enviar a conta para outro aparelho",
@@ -88,7 +97,8 @@ fun SettingsHubScreen(
     )
     val entries = listOfNotNull(
         if (onTv) showQr else scanQr,
-        if (onTv) scanQr else showQr,
+        if (onTv) receiveQr else showQr,
+        if (onTv) scanQr else receiveQr,
         HubEntry(Icons.Filled.Dns, stringResource(R.string.settings_providers_title), stringResource(R.string.settings_providers_subtitle), onOpenProviders),
         HubEntry(Icons.Filled.LiveTv, stringResource(R.string.settings_guide_title), stringResource(R.string.settings_guide_subtitle), onOpenGuide),
         HubEntry(Icons.Filled.GridView, stringResource(R.string.common_channels), stringResource(R.string.settings_channels_subtitle), onOpenChannels),
