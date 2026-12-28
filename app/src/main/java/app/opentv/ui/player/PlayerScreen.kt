@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -198,17 +199,8 @@ fun PlayerScreen(
     val state by controller.state.collectAsState()
     val tracks by controller.tracks.collectAsState()
 
-    // Hold the screen awake while the player is on screen. A view-level keepScreenOn flag isn't
-    // reliable on every TV box, so we set the window flag on the Activity directly — that's what
-    // actually stops the system screensaver from firing mid-programme. keepScreenOn stays on too,
-    // as a belt-and-braces backstop.
     DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        view.keepScreenOn = true
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            view.keepScreenOn = false
             controller.release()
             scope.cancel()
         }
@@ -225,6 +217,18 @@ fun PlayerScreen(
     // Digits typed on the remote accumulate here, then jump to that channel number after a beat.
     var numberEntry by remember { mutableStateOf("") }
     var paused by remember { mutableStateOf(false) }
+    // Hold the screen awake while playing — the window flag, since a view-level flag isn't
+    // reliable on every TV box. Paused, the phone may dim and lock as usual. Counted, so leaving
+    // "Puxar atrás" doesn't switch it off under this screen (see [app.opentv.core.KeepAwake]).
+    DisposableEffect(paused) {
+        val window = context.findActivity()?.window
+        if (!paused) app.opentv.core.KeepAwake.acquire(window)
+        onDispose { if (!paused) app.opentv.core.KeepAwake.release(window) }
+    }
+    // TV Livre: on a phone, a padlock locks the screen against accidental touches while watching.
+    val onPhone = remember(context) { !app.opentv.isRunningOnTelevision(context) }
+    var locked by remember { mutableStateOf(false) }
+    var lockHint by remember { mutableIntStateOf(0) }
     var resizeMode by remember { mutableIntStateOf(settings.playerResizeMode.value) }
 
     var controlsVisible by remember { mutableStateOf(true) }
@@ -550,6 +554,8 @@ fun PlayerScreen(
     // you wanted to dismiss the bar.
     BackHandler {
         when {
+            // Locked: a stray back swipe only shows how to unlock.
+            locked -> lockHint++
             catchupVisible -> catchupVisible = false
             channelListVisible -> channelListVisible = false
             panel != Panel.NONE -> panel = Panel.NONE
@@ -881,6 +887,17 @@ fun PlayerScreen(
                             catchupVisible = true
                         }
                     }
+                    if (onPhone) {
+                        Spacer(Modifier.width(10.dp))
+                        BarChip(Icons.Filled.Lock, "Bloquear", false) {
+                            controlsVisible = false
+                            channelListVisible = false
+                            catchupVisible = false
+                            panel = Panel.NONE
+                            locked = true
+                            lockHint++
+                        }
+                    }
                     Spacer(Modifier.width(20.dp))
                     BarChip(Icons.Filled.Info, stringResource(R.string.player_info), false) {
                         showBanner(currentId, expand = true)
@@ -1069,6 +1086,48 @@ fun PlayerScreen(
                                 playChannelId(item.id)
                                 channelListVisible = false
                             },
+                        )
+                    }
+                }
+            }
+        }
+
+        // TV Livre: the lock. Covers everything and swallows every touch; a tap shows the padlock
+        // for a few seconds, and tapping the padlock itself unlocks.
+        if (locked) {
+            var showPadlock by remember { mutableStateOf(true) }
+            LaunchedEffect(lockHint) {
+                showPadlock = true
+                delay(3_000L)
+                showPadlock = false
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { lockHint++ } },
+            ) {
+                if (showPadlock) {
+                    Column(
+                        Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(72.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .pointerInput(Unit) { detectTapGestures { locked = false } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Lock, contentDescription = "Desbloquear", tint = Color.White, modifier = Modifier.size(36.dp))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Ecrã bloqueado · toca no cadeado para desbloquear",
+                            color = Color.White,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
                 }
