@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.41
+
+- **O ecrã já não escurece nem se desliga enquanto vês um canal** — ao passar entre o canal e o «Puxar atrás», um ecrã desligava o «manter aceso» do outro, e o telemóvel acabava por escurecer e bloquear. Agora fica aceso sempre que está a dar; em pausa, o telemóvel volta a poder apagar-se como de costume.
+- **Cadeado no telemóvel** — na barra do leitor há «Bloquear»: o ecrã deixa de reagir a toques (e ao gesto de voltar atrás), para não mudar de canal sem querer. Toca no ecrã para ver o cadeado e toca no cadeado para desbloquear. Não aparece na Android TV.
+- **Menos alarmes falsos de «conta a ser usada noutro aparelho»** — logo depois de um canal falhar, o servidor ainda conta durante uns segundos a ligação desta própria app. A app passa a esperar e a perguntar outra vez antes de dizer alguma coisa, e a mensagem explica as duas hipóteses (outro aparelho com a mesma conta, ou a ligação anterior ainda por libertar).
+
 ## 1.0.40
 
 - **Telemóvel sem conta pode ir buscá-la à TV** — no ecrã de configurar a conta há agora o botão «Receber a conta de outro aparelho (ler código QR)». Antes só dava para escrever o link à mão.

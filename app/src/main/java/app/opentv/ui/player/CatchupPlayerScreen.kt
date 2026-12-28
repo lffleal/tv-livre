@@ -164,18 +164,17 @@ fun CatchupPlayerScreen(
         onDispose { vodLifecycle.lifecycle.removeObserver(observer) }
     }
 
-    // Keep the screen awake during playback — see the note in PlayerScreen; a film is exactly when
-    // the screensaver must not fire. Window flag is the reliable path; keepScreenOn is a backstop.
     DisposableEffect(Unit) {
-        val window = context.findActivity()?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        view.keepScreenOn = true
         onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            view.keepScreenOn = false
             controller.release()
             scope.cancel()
         }
+    }
+    // Keep the screen awake while playing (not while paused) — see [app.opentv.core.KeepAwake].
+    DisposableEffect(paused) {
+        val window = context.findActivity()?.window
+        if (!paused) app.opentv.core.KeepAwake.acquire(window)
+        onDispose { if (!paused) app.opentv.core.KeepAwake.release(window) }
     }
 
     fun begin(fromMillis: Long) {
