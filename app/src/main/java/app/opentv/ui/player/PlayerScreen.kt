@@ -1438,8 +1438,20 @@ private suspend fun explainAccount(graph: app.opentv.core.ServiceLocator.Graph, 
         val channel = graph.database.channels().byId(channelId) ?: return null
         val source = graph.database.sources().byId(channel.sourceId) ?: return null
         if (source.kind != app.opentv.data.model.SourceKind.XTREAM) return null
+        // The panel still counts this app's own connection for a few seconds after it closed, so
+        // a "1 of 1 in use" right after a failure is usually ourselves, not another device. Ask,
+        // and while it says full, wait and ask again before blaming anyone else.
+        suspend fun ask() = graph.xtreamApi.authenticate(source)
         val info = try {
-            graph.xtreamApi.authenticate(source)
+            var answer = ask()
+            repeat(3) {
+                val a = answer.activeConnections
+                val m = answer.maxConnections
+                if (a == null || m == null || m <= 0 || a < m) return@repeat
+                kotlinx.coroutines.delay(4_000L)
+                answer = ask()
+            }
+            answer
         } catch (e: app.opentv.data.remote.XtreamApi.XtreamException) {
             val msg = e.message.orEmpty()
             return when {
@@ -1458,8 +1470,9 @@ private suspend fun explainAccount(graph: app.opentv.core.ServiceLocator.Graph, 
                 "A conta expirou em $date."
             }
             active != null && max != null && max > 0 && active >= max ->
-                "A conta está a ser usada noutro aparelho ($active de $max ligações). " +
-                    "Fecha a TV Livre ou a TVStar nos outros aparelhos e tenta de novo."
+                "O fornecedor diz que a conta tem $active de $max ligações em uso. Pode ser outro " +
+                    "aparelho com esta conta (outra TV, a TVStar…) ou a ligação anterior desta app " +
+                    "que o servidor ainda não libertou. Espera uns segundos e tenta de novo."
             else -> "A conta está ativa" +
                 (if (active != null && max != null) " ($active de $max ligações em uso)" else "") +
                 ". O problema deve ser do servidor do fornecedor neste momento."
