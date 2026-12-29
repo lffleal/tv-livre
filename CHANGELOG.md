@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.45
+
+- **Cadeado mais discreto** — mais pequeno, mais transparente (vê-se a imagem por trás) e em baixo no ecrã, em vez de no meio.
+
 ## 1.0.44
 
 - **Ecrã do telemóvel aceso enquanto dá um canal — com mais garantias** — o próprio vídeo passa também a pedir ao telemóvel para não apagar o ecrã, e a app volta a confirmar esse pedido de 20 em 20 segundos. Corrigida ainda uma falha ao pôr em pausa e tirar da pausa, que trocava a ordem de ligar e desligar o «manter aceso».
