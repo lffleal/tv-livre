@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -1093,11 +1096,13 @@ fun PlayerScreen(
         }
 
         // TV Livre: the lock. Covers everything and swallows every touch; a tap shows the padlock
-        // for a few seconds, and tapping the padlock itself unlocks.
+        // for a few seconds, and dragging the padlock to the other end of its track unlocks.
         if (locked) {
             var showPadlock by remember { mutableStateOf(true) }
-            LaunchedEffect(lockHint) {
+            var dragging by remember { mutableStateOf(false) }
+            LaunchedEffect(lockHint, dragging) {
                 showPadlock = true
+                if (dragging) return@LaunchedEffect
                 delay(3_000L)
                 showPadlock = false
             }
@@ -1107,23 +1112,63 @@ fun PlayerScreen(
                     .pointerInput(Unit) { detectTapGestures { lockHint++ } },
             ) {
                 if (showPadlock) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val trackWidth = 280.dp
+                    val knobSize = 60.dp
+                    val maxOffsetPx = with(density) { (trackWidth - knobSize - 8.dp).toPx() }
+                    var offsetPx by remember { mutableStateOf(0f) }
+                    val nearEnd = offsetPx >= maxOffsetPx * 0.85f
                     Column(
                         Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             Modifier
-                                .size(72.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .width(trackWidth)
+                                .height(knobSize + 8.dp)
+                                .clip(RoundedCornerShape(50))
                                 .background(Color.Black.copy(alpha = 0.6f))
-                                .pointerInput(Unit) { detectTapGestures { locked = false } },
-                            contentAlignment = Alignment.Center,
+                                .padding(4.dp),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Icon(Icons.Filled.Lock, contentDescription = "Desbloquear", tint = Color.White, modifier = Modifier.size(36.dp))
+                            Text(
+                                "desliza  ›››",
+                                color = Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.align(Alignment.Center).padding(start = knobSize),
+                            )
+                            Box(
+                                Modifier
+                                    .offset { androidx.compose.ui.unit.IntOffset(offsetPx.toInt(), 0) }
+                                    .size(knobSize)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(if (nearEnd) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f))
+                                    .pointerInput(Unit) {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { dragging = true },
+                                            onDragEnd = {
+                                                dragging = false
+                                                if (offsetPx >= maxOffsetPx * 0.85f) locked = false
+                                                offsetPx = 0f
+                                            },
+                                            onDragCancel = { dragging = false; offsetPx = 0f },
+                                        ) { change, amount ->
+                                            change.consume()
+                                            offsetPx = (offsetPx + amount).coerceIn(0f, maxOffsetPx)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (nearEnd) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                                    contentDescription = "Desbloquear",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Ecrã bloqueado · toca no cadeado para desbloquear",
+                            "Ecrã bloqueado · arrasta o cadeado para a direita para desbloquear",
                             color = Color.White,
                             modifier = Modifier
                                 .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))

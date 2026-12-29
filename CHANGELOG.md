@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.42
+
+- **Desbloquear o ecrã a deslizar** — um toque no cadeado já não desbloqueia: é preciso arrastá-lo até ao fim da barra, para a direita. Assim um toque sem querer não tira o bloqueio.
+
 ## 1.0.41
 
 - **O ecrã já não escurece nem se desliga enquanto vês um canal** — ao passar entre o canal e o «Puxar atrás», um ecrã desligava o «manter aceso» do outro, e o telemóvel acabava por escurecer e bloquear. Agora fica aceso sempre que está a dar; em pausa, o telemóvel volta a poder apagar-se como de costume.
