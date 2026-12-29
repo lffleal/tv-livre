@@ -225,8 +225,21 @@ fun PlayerScreen(
     // "Puxar atrás" doesn't switch it off under this screen (see [app.opentv.core.KeepAwake]).
     DisposableEffect(paused) {
         val window = context.findActivity()?.window
-        if (!paused) app.opentv.core.KeepAwake.acquire(window)
-        onDispose { if (!paused) app.opentv.core.KeepAwake.release(window) }
+        // Remember what this effect did: by the time it is disposed, [paused] already holds
+        // the new value, and reading it there released the wrong way round.
+        val held = !paused
+        if (held) app.opentv.core.KeepAwake.acquire(window)
+        onDispose { if (held) app.opentv.core.KeepAwake.release(window) }
+    }
+    // Belt and braces: while playing, set the flag again now and then, in case anything (a
+    // system dialog, the phone maker's power saving) took it off the window.
+    LaunchedEffect(paused) {
+        if (paused) return@LaunchedEffect
+        val window = context.findActivity()?.window ?: return@LaunchedEffect
+        while (true) {
+            delay(20_000L)
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
     // TV Livre: on a phone, a padlock locks the screen against accidental touches while watching.
     val onPhone = remember(context) { !app.opentv.isRunningOnTelevision(context) }
@@ -722,6 +735,8 @@ fun PlayerScreen(
                 }
             },
             update = {
+                // The video itself also asks for the screen to stay on while it plays.
+                it.keepScreenOn = !paused
                 it.resizeMode = if (resizeMode == PictureMode.AUTO) {
                     PictureMode.autoMode(screenWidthPx, screenHeightPx, videoWidthPx, videoHeightPx)
                 } else {
