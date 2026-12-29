@@ -1135,27 +1135,29 @@ fun PlayerScreen(
             ) {
                 if (showPadlock) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
-                    val trackWidth = 280.dp
-                    val knobSize = 60.dp
-                    val maxOffsetPx = with(density) { (trackWidth - knobSize - 8.dp).toPx() }
+                    // Small, see-through and low on the screen, so the picture stays in view.
+                    val trackWidth = 190.dp
+                    val knobSize = 40.dp
+                    val maxOffsetPx = with(density) { (trackWidth - knobSize - 6.dp).toPx() }
                     var offsetPx by remember { mutableStateOf(0f) }
                     val nearEnd = offsetPx >= maxOffsetPx * 0.85f
                     Column(
-                        Modifier.align(Alignment.Center),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             Modifier
                                 .width(trackWidth)
-                                .height(knobSize + 8.dp)
+                                .height(knobSize + 6.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.Black.copy(alpha = 0.6f))
-                                .padding(4.dp),
+                                .background(Color.Black.copy(alpha = 0.3f))
+                                .padding(3.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Text(
                                 "desliza  ›››",
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = Color.White.copy(alpha = 0.55f),
+                                style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.align(Alignment.Center).padding(start = knobSize),
                             )
                             Box(
@@ -1163,7 +1165,7 @@ fun PlayerScreen(
                                     .offset { androidx.compose.ui.unit.IntOffset(offsetPx.toInt(), 0) }
                                     .size(knobSize)
                                     .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(if (nearEnd) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f))
+                                    .background(if (nearEnd) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.2f))
                                     .pointerInput(Unit) {
                                         detectHorizontalDragGestures(
                                             onDragStart = { dragging = true },
@@ -1183,18 +1185,16 @@ fun PlayerScreen(
                                 Icon(
                                     if (nearEnd) Icons.Filled.LockOpen else Icons.Filled.Lock,
                                     contentDescription = "Desbloquear",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(32.dp),
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "Ecrã bloqueado · arrasta o cadeado para a direita para desbloquear",
-                            color = Color.White,
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            "Ecrã bloqueado",
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                 }
