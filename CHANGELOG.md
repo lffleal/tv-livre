@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.43
+
+- **O canal continua a dar numa janela pequena quando abres outra app** (só no telemóvel) — ao carregar em Início, abrir as apps recentes ou outra app enquanto um canal está a dar, o canal fica numa janela pequena por cima. Toca na janela para a voltar a abrir em ecrã inteiro, ou fecha-a no X para parar (a ligação da conta fica livre). Em pausa, ou se o canal falhou, a app fecha-se como antes.
+
 ## 1.0.42
 
 - **Desbloquear o ecrã a deslizar** — um toque no cadeado já não desbloqueia: é preciso arrastá-lo até ao fim da barra, para a direita. Assim um toque sem querer não tira o bloqueio.
