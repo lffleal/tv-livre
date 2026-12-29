@@ -92,6 +92,27 @@ class MainActivity : ComponentActivity() {
     // stream as soon as the app is out of sight (see PlayerScreen), so the single connection the
     // account allows is free for another device.
 
+    // TV Livre: leaving for another app (Home, recents, a notification) while a channel plays on a
+    // phone shrinks the player to a small floating window instead of stopping it.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!app.opentv.core.PipState.canEnter) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching {
+            enterPictureInPictureMode(
+                android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9))
+                    .build(),
+            )
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        app.opentv.core.PipState.setInPip(isInPictureInPictureMode)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

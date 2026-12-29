@@ -232,6 +232,12 @@ fun PlayerScreen(
     val onPhone = remember(context) { !app.opentv.isRunningOnTelevision(context) }
     var locked by remember { mutableStateOf(false) }
     var lockHint by remember { mutableIntStateOf(0) }
+    // TV Livre: may shrink to a floating window when leaving the app — phone only, while playing.
+    val pipAllowed = onPhone && !paused && state !is PlayerController.State.Error
+    DisposableEffect(pipAllowed) {
+        app.opentv.core.PipState.canEnter = pipAllowed
+        onDispose { app.opentv.core.PipState.canEnter = false }
+    }
     var resizeMode by remember { mutableIntStateOf(settings.playerResizeMode.value) }
 
     var controlsVisible by remember { mutableStateOf(true) }
@@ -309,8 +315,9 @@ fun PlayerScreen(
     var channelListVisible by remember { mutableStateOf(false) }
     var interaction by remember { mutableIntStateOf(0) }
 
-    // TV Livre never shrinks to a floating window.
-    val inPip = false
+    // TV Livre: on a phone, leaving for another app while playing shrinks the player to a small
+    // floating window (see MainActivity / PipState). The controls hide while it is small.
+    val inPip by app.opentv.core.PipState.inPip.collectAsState()
     val barFocus = remember { FocusRequester() }
     val panelFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
@@ -1097,7 +1104,7 @@ fun PlayerScreen(
 
         // TV Livre: the lock. Covers everything and swallows every touch; a tap shows the padlock
         // for a few seconds, and dragging the padlock to the other end of its track unlocks.
-        if (locked) {
+        if (locked && !inPip) {
             var showPadlock by remember { mutableStateOf(true) }
             var dragging by remember { mutableStateOf(false) }
             LaunchedEffect(lockHint, dragging) {
