@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.46
+
+- **Recuperar favoritos ao voltar a pôr a conta** — quando apagas uma conta, a app guarda os favoritos desse fornecedor. Se voltares a adicionar uma conta do mesmo fornecedor (o mesmo servidor), quando os canais carregarem pergunta: «Tinhas N favoritos. Queres recuperá-los?». Fica guardado só neste aparelho (desinstalar a app apaga).
+- **Escolher se os favoritos vão junto** — ao enviar ou receber a conta com outro aparelho (código QR + 6 números), há a opção «Enviar também os favoritos» / «Receber também os favoritos», ligada por defeito. Desliga-a para configurar a TV de outra pessoa.
+
 ## 1.0.45
 
 - **Cadeado mais discreto** — mais pequeno, mais transparente (vê-se a imagem por trás) e em baixo no ecrã, em vez de no meio.

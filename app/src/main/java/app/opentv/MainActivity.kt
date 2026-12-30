@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -162,6 +163,34 @@ class MainActivity : ComponentActivity() {
                         },
                     ) {
                         OpenTvApp(isTelevision = isTelevision)
+                    }
+                    // TV Livre: an account of a provider used before — offer its favourites back.
+                    val favOffer by app.opentv.data.repo.FavouriteMemory.offer.collectAsState()
+                    val offerScope = androidx.compose.runtime.rememberCoroutineScope()
+                    favOffer?.let { offer ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { app.opentv.data.repo.FavouriteMemory.decline() },
+                            title = { androidx.compose.material3.Text("Recuperar favoritos?") },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    "Já usaste este fornecedor neste aparelho e tinhas " +
+                                        (if (offer.count == 1) "1 favorito" else "${offer.count} favoritos") +
+                                        ". Queres recuperá-los?",
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    offerScope.launch {
+                                        app.opentv.data.repo.FavouriteMemory.accept(this@MainActivity, offer)
+                                    }
+                                }) { androidx.compose.material3.Text("Sim") }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    app.opentv.data.repo.FavouriteMemory.decline()
+                                }) { androidx.compose.material3.Text("Não") }
+                            },
+                        )
                     }
                 }
             }

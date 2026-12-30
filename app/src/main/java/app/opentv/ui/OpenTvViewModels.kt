@@ -145,6 +145,7 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 is CatalogRepository.SyncResult.Success -> {
+                    runCatching { app.opentv.data.repo.FavouriteMemory.offerFor(getApplication(), saved) }
                     _ui.value = _ui.value.copy(
                         syncing = false,
                         syncMessage = "Loaded ${result.channelCount} channels. The guide is " +
@@ -174,7 +175,11 @@ class SourcesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(source: Source) {
-        viewModelScope.launch { graph.catalogRepository.deleteSource(source.id) }
+        viewModelScope.launch {
+            // TV Livre: keep this provider's favourites, to offer them back if it is added again.
+            runCatching { app.opentv.data.repo.FavouriteMemory.remember(getApplication(), source) }
+            graph.catalogRepository.deleteSource(source.id)
+        }
     }
 
     /**
