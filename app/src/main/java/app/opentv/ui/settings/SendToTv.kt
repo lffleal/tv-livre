@@ -27,6 +27,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.clickable
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -58,6 +59,8 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
     var target by remember { mutableStateOf<SendToTv.Target?>(null) }
     var code by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    // TV Livre: favourites go along unless switched off (e.g. setting up someone else's TV).
+    var withFavourites by remember { mutableStateOf(true) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
@@ -67,13 +70,26 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
             onDismissRequest = { if (!sending) target = null },
             title = { Text("Código da TV") },
             text = {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { typed -> code = typed.filter(Char::isDigit).take(6) },
-                    label = { Text("Os 6 números que a TV mostra") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
+                androidx.compose.foundation.layout.Column {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { typed -> code = typed.filter(Char::isDigit).take(6) },
+                        label = { Text("Os 6 números que a TV mostra") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = androidx.compose.ui.Modifier.clickable(enabled = !sending) { withFavourites = !withFavourites },
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = withFavourites,
+                            onCheckedChange = { withFavourites = it },
+                            enabled = !sending,
+                        )
+                        Text(if (current.receive) "Receber também os favoritos" else "Enviar também os favoritos")
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -82,7 +98,7 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
                         sending = true
                         scope.launch {
                             if (current.receive) {
-                                val result = receiveFrom(context, current, code)
+                                val result = receiveFrom(context, current, code, withFavourites)
                                 sending = false
                                 toast(result.message)
                                 if (result.ok) {
@@ -95,7 +111,7 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
                                 }
                                 return@launch
                             }
-                            val result = sendTo(context, current, code)
+                            val result = sendTo(context, current, code, withFavourites)
                             sending = false
                             when (result) {
                                 null -> {
@@ -134,6 +150,7 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
                     toast("Este código QR não é o da TV Livre na TV.")
                 } else {
                     code = ""
+                    withFavourites = true
                     target = parsed
                 }
             }
@@ -142,12 +159,17 @@ fun rememberSendToTv(onReceived: () -> Unit = {}): () -> Unit {
 }
 
 /** Sends this phone's first provider to the TV. Null on success, otherwise what went wrong. */
-private suspend fun sendTo(context: android.content.Context, target: SendToTv.Target, code: String): String? {
+private suspend fun sendTo(
+    context: android.content.Context,
+    target: SendToTv.Target,
+    code: String,
+    withFavourites: Boolean,
+): String? {
     val graph = ServiceLocator.get(context)
     val source: Source = graph.sourceRepository.enabled().firstOrNull()
         ?: return "Este telemóvel ainda não tem nenhuma conta configurada."
     // The favourites of this account go along, so the TV starts with the same ★ channels.
-    val favourites = runCatching {
+    val favourites = if (!withFavourites) emptyList() else runCatching {
         graph.catalogRepository.observeFavouriteChannels().first()
             .filter { it.sourceId == source.id }
             .map { it.streamId }
@@ -191,6 +213,7 @@ private suspend fun receiveFrom(
     context: android.content.Context,
     target: SendToTv.Target,
     code: String,
+    withFavourites: Boolean,
 ): ReceiveResult = withContext(Dispatchers.IO) {
     val graph = ServiceLocator.get(context)
     val json = runCatching {
@@ -211,6 +234,7 @@ private suspend fun receiveFrom(
 
     val favs = json.optJSONArray("favs")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
         .orEmpty().filter { it.isNotBlank() }
+        .takeIf { withFavourites }.orEmpty()
     val draft = Source(
         name = json.optString("name").ifBlank { "O meu fornecedor" },
         kind = if (json.optString("kind") == "m3u") SourceKind.M3U else SourceKind.XTREAM,
@@ -250,6 +274,7 @@ private suspend fun receiveFrom(
             ?: return@withContext ReceiveResult(false, "Não foi possível guardar a conta.")
         app.opentv.data.db.PendingFavourites.set(favs)
         runCatching { graph.catalogRepository.syncLive(saved, System.currentTimeMillis()) }
+        runCatching { app.opentv.data.repo.FavouriteMemory.offerFor(context, saved) }
         message = "Conta, favoritos e definições da TV recebidos."
     }
     val settingsChanged = app.opentv.pairing.SettingsTransfer.import(context, json.optJSONObject("settings")?.toString())
